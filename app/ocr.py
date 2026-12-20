@@ -1,0 +1,55 @@
+"""OCR for pages with no text layer (D10, D35). Tesseract through pytesseract."""
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass
+
+import pymupdf
+
+from .settings import Settings
+
+DPI = 300
+
+
+class OCRUnavailable(Exception):
+    """Tesseract or its Python wrapper is not installed."""
+
+
+@dataclass
+class OcrResult:
+    text: str
+    confidence: float  # mean word confidence, 0 to 100
+
+
+def read_image(png: bytes) -> OcrResult:
+    try:
+        import pytesseract
+        from PIL import Image
+    except ImportError as exc:
+        raise OCRUnavailable(str(exc)) from exc
+    image = Image.open(io.BytesIO(png))
+    try:
+        text = pytesseract.image_to_string(image)
+        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OCRUnavailable("the tesseract program is not installed") from exc
+    scores = [float(c) for c, w in zip(data["conf"], data["text"]) if str(w).strip() and float(c) >= 0]
+    return OcrResult(text.strip(), sum(scores) / len(scores) if scores else 0.0)
+
+
+def read_pages(source: bytes, numbers: list[int], settings: Settings) -> dict[int, OcrResult]:
+    """OCR the given 1-based pages of a PDF. Raises OCRUnavailable if Tesseract is missing."""
+    out: dict[int, OcrResult] = {}
+    if not numbers:
+        return out
+    with pymupdf.open(stream=source, filetype="pdf") as pdf:
+        for n in numbers:
+            png = pdf[n - 1].get_pixmap(dpi=DPI).tobytes("png")
+            out[n] = read_image(png)
+    return out
+
+
+def paragraphs(text: str) -> list[str]:
+    """Split OCR text on blank lines; lines inside a paragraph are joined with a space."""
+    blocks = [" ".join(b.split()) for b in text.replace("\r", "").split("\n\n")]
+    return [b for b in blocks if b]

@@ -30,6 +30,11 @@ class Settings(BaseModel):
     column_min_gutter: float = Field(3.0, gt=0)  # points of empty space that separate two columns
     column_min_words: float = Field(4.0, gt=0)  # average words per line a band needs to count as running text
 
+    # Keyword search (D33, D34)
+    bm25_k1: float = Field(1.5, gt=0)
+    bm25_b: float = Field(0.75, ge=0, le=1)
+    retrieval_top_k: int = Field(8, gt=0)
+
     # OCR (D10): a page below ocr_min_chars has no text layer
     ocr_min_chars: int = Field(20, ge=0)
     ocr_min_confidence: float = Field(60, ge=0, le=100)

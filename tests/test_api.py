@@ -4,7 +4,7 @@ from app.main import create_app
 from app.models import QueryResponse
 from app.settings import Settings
 
-client = TestClient(create_app(Settings()))
+client = TestClient(create_app(Settings(data_dir='/tmp/stackai-test-api-unused')))
 
 # The example response from eval/HARNESS_README.md, section 3.
 HARNESS_EXAMPLE = {
@@ -34,9 +34,13 @@ def test_query_rejects_empty_question():
     assert client.post("/query", json={"question": ""}).status_code == 422
 
 
-def test_unbuilt_endpoints_say_so():
-    assert client.post("/query", json={"question": "hi"}).status_code == 501
-    assert client.post("/ingest").status_code == 501
+def test_answer_generation_is_not_built_yet():
+    r = client.post("/query", json={"question": "hi"})
+    assert r.status_code == 501 and "retrieval_only" in r.json()["detail"]
+
+
+def test_ingest_needs_files():
+    assert client.post("/ingest").status_code == 422
 
 
 def test_response_model_accepts_the_harness_contract():
