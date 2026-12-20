@@ -29,7 +29,7 @@
   "ocr_min_confidence": 60.0,
   "embed_model": "mistral-embed",
   "small_model": "mistral-small-latest",
-  "large_model": "mistral-large-latest",
+  "large_model": "mistral-medium-latest",
   "data_dir": "data",
   "refuse_similarity": 0.5,
   "refuse_keyword_coverage": 0.5,

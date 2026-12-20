@@ -74,7 +74,7 @@ Accuracy and faithfulness rank first, latency second and cost third, because in 
 | 1. Faithfulness | Refuse below a similarity threshold; evidence check on every answer | Some answerable questions get “insufficient evidence” | A refusal costs a phone call; a wrong answer costs rework, a safety incident or a wrongful claim decision |
 | 2. Retrieval quality | Hybrid search (BM25 plus embeddings) merged by reciprocal rank fusion, then rerank | More code and an extra rerank step | Clause numbers, codes and part numbers need exact match; paraphrases need semantics |
 | 3. Latency | Target under 6 s with query rewrite, rerank and evidence check | Slower than a plain chat answer | Users accept seconds for a cited answer |
-| 4. Cost | Small Mistral model for intent and rewrite; larger model for the answer and evidence check | Two model tiers to configure | Most calls are cheap; spend goes where accuracy is decided |
+| 4. Cost | Small Mistral model for intent, rewrite and evidence check; larger model (`mistral-medium-latest`, D41) for the answer | Two model tiers to configure | Most calls are cheap; spend goes where accuracy is decided |
 | 5. Scope | Real text first; free OCR only on pages with no text | OCR can misread characters, and drawings with little text stay hard to search | Local Tesseract costs nothing; OCR pages are marked and low-confidence pages are flagged |
 | 6. Simplicity | Own BM25 and cosine similarity in numpy; index persisted to disk | Sized for under 1,000 PDFs, not for millions of chunks | At about 80,000 chunks the embeddings take roughly 330 MB in memory and brute-force search stays fast, so no approximate index is needed |
 

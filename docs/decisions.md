@@ -315,6 +315,18 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D41. Mistral models: medium for answers, small for intent, rewrite and evidence check
+- **Status:** Decided
+- **Decision:** `large_model` is `mistral-medium-latest`, `small_model` stays `mistral-small-latest` and `embed_model` stays `mistral-embed`.
+- **Why:** On 2026-12-20 the models list for the project API key had no Mistral Large. Medium was the strongest general chat model it listed. The small tier stays because intent, rewrite and the evidence check run on most queries and cost matters there.
+- **Rejected:** `mistral-large-latest`, the earlier setting: not in the key's models list. Medium for every step: more cost and latency per query with no evidence yet that it is needed.
+- **Cost:** A Large model, if it becomes available, might answer better. Not tested.
+- **Tested (2026-12-20):** `tools/smoke_real.py`: all three names are in the models list, but the embedding and chat calls returned HTTP 402 `billing_no_api_budget_configured`. No model has answered yet. Recheck the list and rerun once billing is set up.
+- **History:**
+  - 2026-12-20: `large_model` was `mistral-large-latest`; changed because the key's models list does not include it.
+
+---
+
 ## Settings and testing
 
 ### D23. Everything that varies by corpus is a setting
@@ -380,5 +392,5 @@ Numbers are never reused or renumbered.
 3. **Three-way response.** Answer, show "closest passages, not confirmed", or refuse. Raised in planning, not adopted.
 4. **How we prove it works.** Two golden sets and a generality check are assumed, not confirmed.
 5. **Table handling.** Tables are kept whole where detected. How far to go on borderless tables is undecided.
-6. **Mistral model names.** Settings use the aliases `mistral-embed`, `mistral-small-latest` and `mistral-large-latest`. A web check on 2026-12-19 found `mistral-embed` listed as a current embedding model and the two `-latest` names in use, but the large-model name and its version were not confirmed from Mistral's own docs. Confirm against the models list for the API key in phase 4, before the first call.
+6. **Mistral model names.** Resolved on 2026-12-20 against the models list for the API key: see D41.
 7. **Parser question for the recruiter.** Confirm that a PDF parser and an OCR engine are allowed under "no external library for search or RAG".

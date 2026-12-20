@@ -61,7 +61,7 @@ class Settings(BaseModel):
     # Mistral models, one per step. Aliases; confirm against the API in phase 4.
     embed_model: str = "mistral-embed"
     small_model: str = "mistral-small-latest"
-    large_model: str = "mistral-large-latest"
+    large_model: str = "mistral-medium-latest"
 
     # Where the index lives on disk
     data_dir: str = "data"
