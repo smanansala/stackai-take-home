@@ -46,6 +46,10 @@ python harness.py run --scenario construction --adapter baseline --split all  # 
 - **null** always says "insufficient evidence". It should only pass the refusal question.
 - **baseline** is page-level BM25 with no model, no OCR, no intent check and no policy handling. Its answers are whole pages, so ignore its fact and citation scores and use it for the retrieval numbers. Your pipeline should beat it on hit@1, scanned pages, refusals, small talk and policy questions.
 
+### Harder questions (`construction_hard`, `insurance_hard`)
+
+Reworded, unanswerable, small-talk and policy questions over the v1 corpora (ingest `corpus/construction` or `corpus/insurance`). Run them like any other scenario, for example `--scenario insurance_hard`. With `--retrieval-only` only the reworded questions are scored.
+
 ## 3. Running against your system
 
 Start the FastAPI app, then:

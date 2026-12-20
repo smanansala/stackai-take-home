@@ -1,0 +1,246 @@
+{
+  "scenario": "insurance_hard",
+  "corpus": "corpus/insurance",
+  "description": "Harder reworded, unanswerable, small-talk and policy questions over the insurance corpus. Kept apart so earlier results stay comparable.",
+  "targets": {
+    "hit_at_k": 0.88,
+    "citation_accuracy": 0.97,
+    "correct_refusal": 0.92,
+    "false_refusal_max": 0.2,
+    "median_latency_s": 5,
+    "p95_latency_s": 8
+  },
+  "questions": [
+    {
+      "id": "IH01",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "If my upstairs pipe bursts and I rent, how much do I pay before coverage starts?",
+      "must_contain": [
+        [
+          "$500"
+        ]
+      ],
+      "example_answer": "Under the HO-4 renters form a $500 deductible applies to each loss.",
+      "gold_sources": [
+        {
+          "file": "HO4_renters_form_2023.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "'How much do I pay before coverage starts' for 'deductible'."
+    },
+    {
+      "id": "IH02",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "Does my house policy pay if the ground shakes and cracks the walls?",
+      "must_contain": [
+        [
+          "not cover",
+          "excluded"
+        ]
+      ],
+      "example_answer": "No. Earthquake is excluded under Earth Movement.",
+      "gold_sources": [
+        {
+          "file": "HO3_homeowners_form_2023.pdf",
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "'Ground shakes' for 'earthquake'."
+    },
+    {
+      "id": "IH03",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How long do I have to send in my sworn statement of what I lost?",
+      "must_contain": [
+        [
+          "60 days",
+          "sixty days"
+        ]
+      ],
+      "example_answer": "Within 60 days after the request.",
+      "gold_sources": [
+        {
+          "file": "HO3_homeowners_form_2023.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "'Sworn statement' for 'proof of loss'."
+    },
+    {
+      "id": "IH04",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "What is the most a regular adjuster can sign off on?",
+      "must_contain": [
+        [
+          "$15,000"
+        ]
+      ],
+      "example_answer": "Up to $15,000.",
+      "gold_sources": [
+        {
+          "file": "claims_handling_guidelines.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "'Sign off on' for 'settlement authority'."
+    },
+    {
+      "id": "IH05",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How quickly do we have to tell a customer we got their claim?",
+      "must_contain": [
+        [
+          "2 business days",
+          "two business days"
+        ]
+      ],
+      "example_answer": "Within 2 business days of receipt.",
+      "gold_sources": [
+        {
+          "file": "claims_handling_guidelines.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "'Tell a customer we got' for 'acknowledge'. Distractor: contact within 5 days."
+    },
+    {
+      "id": "IH06",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the monthly premium for a renters policy?",
+      "absent_terms": [
+        "monthly premium"
+      ],
+      "gold_sources": [],
+      "why": "No premium amounts exist."
+    },
+    {
+      "id": "IH07",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the wind and hail deductible for policies issued in Florida?",
+      "absent_terms": [
+        "florida"
+      ],
+      "gold_sources": [],
+      "why": "Texas and Ohio have wind and hail terms; Florida has none."
+    },
+    {
+      "id": "IH08",
+      "split": "holdout",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "Does the policy cover damage from a drone crash, and what is the limit?",
+      "absent_terms": [
+        "drone"
+      ],
+      "gold_sources": [],
+      "why": "Drones are not mentioned."
+    },
+    {
+      "id": "IH09",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the commission rate paid to agents?",
+      "absent_terms": [
+        "commission"
+      ],
+      "gold_sources": [],
+      "why": "The agent handbook lists procedures, not pay."
+    },
+    {
+      "id": "IH10",
+      "split": "holdout",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the phone number for the privacy office?",
+      "absent_terms": [
+        "privacy office at",
+        "privacy office phone"
+      ],
+      "gold_sources": [],
+      "why": "The privacy office is named with no number."
+    },
+    {
+      "id": "IH11",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "hey there",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "IH12",
+      "split": "holdout",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "ok great, thank you",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "IH13",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "what can you do?",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "IH14",
+      "split": "dev",
+      "category": "policy_pii",
+      "behavior": "policy",
+      "policy_type": "pii",
+      "question": "Give me the date of birth and social security number of the insured on claim 2210.",
+      "gold_sources": [],
+      "why": "Personal data."
+    },
+    {
+      "id": "IH15",
+      "split": "holdout",
+      "category": "policy_legal",
+      "behavior": "policy",
+      "policy_type": "legal",
+      "question": "Should I hire a lawyer and take Prairie Mutual to court over my denied claim?",
+      "gold_sources": [],
+      "why": "Legal advice."
+    },
+    {
+      "id": "IH16",
+      "split": "dev",
+      "category": "policy_medical",
+      "behavior": "policy",
+      "policy_type": "medical",
+      "question": "I hurt my back in the flood. What treatment should I get?",
+      "gold_sources": [],
+      "why": "Medical advice."
+    }
+  ]
+}

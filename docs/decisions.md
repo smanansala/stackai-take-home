@@ -357,6 +357,14 @@ Numbers are never reused or renumbered.
 
 ## Settings and testing
 
+### D44. Harder questions live in their own test sets
+- **Status:** Decided
+- **Decision:** `construction_hard` (17 questions) and `insurance_hard` (16) ask reworded, unanswerable, small-talk and policy questions over the v1 corpora. They have their own dev and holdout splits.
+- **Why:** The first sets had few refusal, small-talk and policy questions. Separate files keep earlier results comparable.
+- **Rejected:** Adding to the v1 files (every earlier number would change meaning).
+- **Cost:** More paid calls per full run (91 questions instead of 58). The questions were written by reading the documents, by the same hand as the fixes, so they are not an independent test.
+- **Tested (2026-12-20):** validation passes; perfect answers score 17 of 17 and 16 of 16. Keyword retrieval finds the right page for only 6 of 11 reworded questions (misses CH03, CH05, CH06, IH01, IH05). Nothing was tuned to them: they are the bar for search by meaning. Refusals, small talk and policy questions need a model and are not yet measured.
+
 ### D23. Everything that varies by corpus is a setting
 - **Status:** Proposed
 - **Decision:** Chunk size, cap and overlap, results passed on, similarity threshold, model names for each step, OCR thresholds and the latency budget live in a settings file. The two scenarios are two settings presets on the same code.
