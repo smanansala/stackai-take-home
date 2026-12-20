@@ -379,3 +379,6 @@ The "done when" line asked for a better hit@1 than the baseline. It is better on
 
 ### Phase 4 results (2026-12-20)
 Built: Mistral client with retries and a fake for tests (`app/mistral.py`), rank fusion (`app/fusion.py`), embeddings cache in the store (D36), `search` with keywords, embeddings or hybrid modes and fallbacks (D37), exact-repeat dedupe (D18), `/ingest` embedding progress and warnings, `tools/smoke_real.py`. 205 tests pass. Not verified: real Mistral embedding quality, model names, and whether hybrid beats keywords on the golden sets. Run `python -m tools.smoke_real` with the key set to check the first two.
+
+### Phase 5 results (2026-12-20)
+Built `app/answer.py` and the full `/query`: refusal check (similarity, or weighted keyword coverage without embeddings), prompt with numbered sources, citation mapping, usage. Errors: 503 with no key, 502 when the model call fails. 218 tests pass, five deliberate breaks each caught. Not verified: the real model's compliance with the citation format, and the two refusal thresholds (both are guesses). History is accepted by the API but not used until phase 6.

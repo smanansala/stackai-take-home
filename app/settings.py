@@ -38,6 +38,9 @@ class Settings(BaseModel):
 
     # Retrieval and fusion (D16, D17, D18)
     retrieval_mode: Literal["keywords", "embeddings", "hybrid"] = "hybrid"
+    refuse_similarity: float = 0.5
+    refuse_keyword_coverage: float = 0.5
+    answer_sources: int = 8
     candidate_pool: int = Field(30, gt=0)
     rrf_k: int = Field(60, gt=0)
 

@@ -52,6 +52,7 @@ class RetrievedChunk(BaseModel):
     score: float = 0.0
     similarity: float | None = None
     ocr: bool = False
+    ingested_at: str | None = None
 
 
 class Usage(BaseModel):

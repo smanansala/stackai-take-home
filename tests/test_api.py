@@ -34,9 +34,9 @@ def test_query_rejects_empty_question():
     assert client.post("/query", json={"question": ""}).status_code == 422
 
 
-def test_answer_generation_is_not_built_yet():
-    r = client.post("/query", json={"question": "hi"})
-    assert r.status_code == 501 and "retrieval_only" in r.json()["detail"]
+def test_answers_need_an_api_key():
+    r = TestClient(create_app(Settings(data_dir='/tmp/stackai-test-api-unused'), None)).post("/query", json={"question": "hi"})
+    assert r.status_code == 503 and "retrieval_only" in r.json()["detail"]
 
 
 def test_ingest_needs_files():

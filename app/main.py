@@ -5,9 +5,10 @@ import time
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
+from .answer import answer
 from .ingest import ingest_pdf
 from .models import IngestResponse, QueryRequest, QueryResponse
-from .mistral import Mistral, make_client
+from .mistral import Mistral, MistralError, make_client
 from .retrieval import search
 from .settings import Settings, load_settings
 from .store import Store
@@ -47,13 +48,21 @@ def create_app(settings: Settings | None = None, mistral: Mistral | None | objec
 
     @app.post("/query", response_model=QueryResponse)
     def query(request: QueryRequest) -> QueryResponse:
-        if not request.retrieval_only:
-            raise HTTPException(status_code=501, detail="Answer generation is not built yet (phase 5). "
-                                                        "Send retrieval_only: true to search.")
         started = time.perf_counter()
-        retrieved, notes = search(app.state.store, request.question, app.state.settings, app.state.mistral)
-        return QueryResponse(retrieved=retrieved, intent="question", notes=notes,
-                             latency_ms=round((time.perf_counter() - started) * 1000, 2))
+        store, settings, client = app.state.store, app.state.settings, app.state.mistral
+        retrieved, notes = search(store, request.question, settings, client)
+        if request.retrieval_only:
+            response = QueryResponse(retrieved=retrieved, intent="question", notes=notes)
+        else:
+            if client is None:
+                raise HTTPException(status_code=503, detail="MISTRAL_API_KEY is not set, so answers cannot be "
+                                                            "generated. Use retrieval_only: true to search.")
+            try:
+                response = answer(store, request.question, retrieved, notes, settings, client)
+            except MistralError as exc:
+                raise HTTPException(status_code=502, detail=f"The language model call failed: {exc}")
+        response.latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        return response
 
     return app
 

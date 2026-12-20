@@ -293,12 +293,15 @@ Numbers are never reused or renumbered.
 - **Decision:** The prompt lists numbered sources, instructs the model to answer only from them and cite each claim, and runs at temperature 0.
 - **Why:** Trust depends on being able to open the cited page and check.
 - **Cost:** Longer prompts.
+- **Tested (2026-12-20, scripted fake model only):** sources are numbered from 1 with file, pages and section; citations are built from the `[n]` marks, so a number that was not a source is dropped and noted; an answer with no valid citation is withheld as a refusal (an uncited answer cannot be checked); several marks on one page give one citation; `ingested_at` comes from the chunk. Whether the real model follows the format is unverified (`tools/smoke_real.py` and the harness).
 
 ### D21. Refuse below a similarity threshold
 - **Status:** Proposed (planned, not in the first version)
 - **Decision:** If the best retrieved chunks fall below a set raw embedding similarity, skip generation and return "insufficient evidence".
 - **Why:** Without it, the model may answer from general knowledge when the documents say nothing. The brief lists this as an extra feature.
 - **Cost:** Some answerable questions are refused. A near-miss question with matching keywords can still pass, so an evidence check is the second layer. The value is a per-scenario setting tuned on the test set.
+- **History (2026-12-20):** Built. With embeddings, the best similarity among the retrieved chunks is compared with `refuse_similarity` (default 0.5, a guess for `mistral-embed` that has not been checked against it). Without embeddings the fallback is `refuse_keyword_coverage` (default 0.5): the idf-weighted share of the question's non-filler terms found in the best chunk. Refusals skip the model call and keep `retrieved`. The model can also refuse by replying `INSUFFICIENT_EVIDENCE`; that reply wins even if it carries citations. Both defaults must be tuned on real runs before they are trusted.
+- **Tested (2026-12-20):** threshold edges, the best chunk counting, filler words ignored, no model call on weak evidence; deliberate breaks of the comparison, the marker check and the citation mapping each fail tests.
 
 ### D22. Evidence check on the answer
 - **Status:** Proposed (planned)
