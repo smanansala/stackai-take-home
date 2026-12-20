@@ -3,6 +3,7 @@ import pytest
 from app.chunking import (
     chunk_document,
     context_prefix,
+    document_info,
     estimate_tokens,
     hard_split,
     split_sentences,
@@ -136,7 +137,7 @@ def test_page_range_ignores_overlap_text_from_the_previous_page():
 def test_without_headings_the_document_is_packed_as_one_section():
     chunks = chunk_document(doc([para(sentences(30)), para(sentences(30, "More"))]), SMALL)
     assert len(chunks) > 2 and all(c.heading_path == [] for c in chunks)
-    assert all(c.context == "Test Doc" for c in chunks)
+    assert all(c.context == "Test Doc | test" for c in chunks)
 
 
 def test_one_huge_sentence_is_split_at_words_under_the_cap():
@@ -231,7 +232,7 @@ def test_context_prefix_has_title_then_path_without_repeating_the_title():
 
 def test_embed_text_puts_the_context_before_the_text():
     c = chunk_document(doc([head("Part 1"), para("Clause text.")]), SMALL)[0]
-    assert c.embed_text == "Test Doc > Part 1\nClause text."
+    assert c.embed_text == "Test Doc > Part 1 | test\nClause text."
 
 
 def test_settings_change_the_chunk_size():
@@ -277,3 +278,15 @@ def test_a_tiny_chunk_never_merges_into_a_table():
 
 
 SMALL_MIN = Settings(chunk_target_tokens=50, chunk_cap_tokens=60, chunk_overlap_tokens=12, chunk_min_tokens=10)
+
+
+def test_document_info_has_the_file_name_words_and_the_version_from_page_one():
+    items = [Item("paragraph", 1, "Acme Mutual, Edition 01/2023. This form..."),
+             Item("paragraph", 2, "Effective 3/1/2019 for older claims.")]
+    doc = Document("HO3_form-v2.pdf", "Form", [], items)
+    assert document_info(doc) == "HO3 form v2 | Edition 01/2023"
+
+
+def test_document_info_ignores_dates_that_are_not_on_page_one_or_not_a_version():
+    items = [Item("paragraph", 1, "The meeting was on 03/05/2026."), Item("paragraph", 2, "Rev. 2024-03-01")]
+    assert document_info(Document("minutes.pdf", "Minutes", [], items)) == "minutes"

@@ -62,6 +62,7 @@ class Settings(BaseModel):
     embed_model: str = "mistral-embed"
     small_model: str = "mistral-small-latest"
     large_model: str = "mistral-medium-latest"
+    context_document_info: bool = True  # D13: file name and stated version in each passage's context
 
     # Where the index lives on disk
     data_dir: str = "data"

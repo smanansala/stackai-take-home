@@ -396,7 +396,7 @@ Hardening (empty, oversized, non-PDF and crashing files reported per file withou
 The API key can list models but cannot call them (no billing), so this phase covers what can be checked without one.
 
 - **Chat page.** Test it in a browser. When an answer cannot be generated (503 no key, 502 model call failed), show the closest passages from search instead of only an error (D42).
-- **Edition miss (I01).** Find out why the 01/2023 form is not retrieved, and fix it only if the fix is general and does not lower the other results.
+- **Edition miss (I01).** The 2023 page ranked 9th: its chunk matched exactly as well as the 2022 one, because neither carried the edition. Add the file-name words and the version stated on page 1 to the context prefix (D13).
 - **PDF reading.** The running header that leaks into OSHA chunks and the many short fragments on two real PDFs.
 - **Harder questions.** More unanswerable, reworded and small-talk questions, in new files so the earlier results stay comparable.
 - **Awkward files.** Huge, empty, corrupt and password-protected PDFs.

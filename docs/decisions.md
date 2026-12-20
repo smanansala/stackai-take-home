@@ -132,10 +132,15 @@ Numbers are never reused or renumbered.
 - **Tested:** 2026-12-19, phase 2. All 7 table pages in the corpora are found by PyMuPDF's table finder and kept as single chunks with the header row and the caption. Borderless tables are not in the corpus, so that case is untested.
 
 ### D13. Chunks carry a context prefix
-- **Status:** Proposed
-- **Decision:** Prefix each chunk with the file title and heading path before embedding and keyword indexing.
-- **Why:** Short chunks make no sense alone. The prefix tells the search what they belong to.
-- **Cost:** Slightly higher embedding cost, and a possible bias toward title words. Test with and without it.
+- **Status:** Decided
+- **Decision:** Before embedding and keyword indexing, each chunk is prefixed with the document title, its heading path, the words of the file name and the version or date stated on page 1 ("Edition 01/2023", "Rev. 2024-03-01", "Effective 3/1/2024"). `context_document_info` turns the last two off.
+- **Why:** Short chunks make no sense alone. Two editions of a form can share every heading and sentence but one, so without the edition in the chunk a search cannot tell them apart.
+- **Rejected:** Title and heading path only (failed I01). File name only: I01 still failed, insurance hit@1 55% to 64%. Version line only: I01 passed, insurance hit@1 stayed 55%. Raising the number of results instead: the right page was ranked 9th, and it would not fix the ordering.
+- **Cost:** Slightly higher embedding cost, and a possible bias toward title and file-name words. A file name with no meaning adds noise. Files already indexed keep their old context until they are removed from the index and ingested again.
+- **Tested (2026-12-20):** keyword retrieval on the four sets: 46 of 47 to 47 of 47; insurance hit@1 55% to 73%, hit@3 91% to 100%, MRR 0.76 to 0.89; the other three sets unchanged. This change was chosen after seeing I01, on synthetic documents, so treat it as fitted to them until it is checked on other documents. Not tested with real embeddings.
+- **History:**
+  - 2026-12-19: title and heading path.
+  - 2026-12-20: added file-name words and the stated version, for the reasons and numbers above.
 
 ### D14. Pages are metadata, not split points
 - **Status:** Proposed

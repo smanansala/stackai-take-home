@@ -195,6 +195,19 @@ def context_prefix(title: str, path: list[str]) -> str:
     return " > ".join([title] + [h for h in path if h != title])
 
 
+# "Edition 01/2023", "Rev. 2024-03-01", "Effective: 3/1/2024": the usual ways a document states which version it is
+VERSION_STAMP = re.compile(
+    r"\b(?:edition|revision|rev\.|version|effective)\s*:?\s*(?:\d{4}-\d{2}(?:-\d{2})?|(?:\d{1,2}/){1,2}\d{4})", re.I)
+
+
+def document_info(doc: Document) -> str:
+    """What tells this document apart from a near copy of it: the words of its file name and the version or date
+    stated on page 1 (D13). Editions often share every heading and sentence but one."""
+    words = " ".join(w for w in re.split(r"[\W_]+", doc.name.rsplit(".", 1)[0]) if w)
+    stamp = VERSION_STAMP.search(" ".join(i.text for i in doc.items if i.page == 1))
+    return " | ".join(part for part in (words, stamp.group(0) if stamp else "") if part)
+
+
 def is_caption(item: Item | None, settings: Settings) -> bool:
     return (
         item is not None
@@ -242,13 +255,15 @@ def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = 
     ocr_pages = {p.number for p in doc.pages if p.ocr}
     chunks: list[Chunk] = []
 
+    info = document_info(doc) if settings.context_document_info else ""
+
     def add(text: str, kind: str, section: Section, p0: int, p1: int) -> None:
         chunks.append(
             Chunk(
                 file=doc.name,
                 chunk_index=len(chunks),
                 text=text,
-                context=context_prefix(doc.title, section.path),
+                context=" | ".join(p for p in (context_prefix(doc.title, section.path), info) if p),
                 page_start=p0,
                 page_end=p1,
                 heading_path=section.path,
