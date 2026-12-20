@@ -5,6 +5,7 @@ Nothing here is specific to one kind of document. Every threshold is a setting.
 from __future__ import annotations
 
 import math
+import bisect
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -45,6 +46,7 @@ class Item:
     level: int = 0  # headings only: 1 is the largest
     rows: list[list[str]] = field(default_factory=list)  # tables only, first row is the header
     name: str = ""  # tables only: added to the section path (D50)
+    outline: bool = False  # a heading taken from the PDF's own outline (D51)
 
     def __post_init__(self) -> None:
         if not self.page_end:
@@ -480,8 +482,12 @@ def starts_new_paragraph(prev: Line, line: Line, settings: Settings) -> bool:
 class _PageBuilder:
     """Turns one page's lines and tables into items, tables in position among the text."""
 
-    def __init__(self, body: float, sizes: list[float], settings: Settings, tables: list[TableBox], page: int):
+    def __init__(self, body: float, sizes: list[float], settings: Settings, tables: list[TableBox], page: int,
+                 entries: list[tuple[float, int, str]] = (), depth: int = 0):
         self.body, self.sizes, self.settings, self.page = body, sizes, settings, page
+        self.entries = sorted(entries, key=lambda e: e[0])  # (y, level, title) from the outline
+        self.outline_titles = {_key_text(title) for _, _, title in entries}
+        self.base = depth  # headings found by type rank below the outline's
         self.pending = sorted(tables, key=lambda t: t.bbox[1])
         self.items: list[Item] = []
         self.current: Item | None = None
@@ -533,24 +539,79 @@ class _PageBuilder:
             self.current.text = f"{line.label} {self.current.text}"
         else:
             self._close()
-            self.current = Item("heading", self.page, text=line.label, size=line.size, level=len(self.sizes) + 1)
+            self.current = Item("heading", self.page, text=line.label, size=line.size, level=self.base + len(self.sizes) + 1)
         self.prev = None  # the text that follows never wraps into the heading
 
     def add_line(self, line: Line) -> None:
+        self._emit_outline_before(line.y0)
         self._emit_tables_before(line.y0)
         if line.label:
             self._add_label(line)
         level = heading_level(line, self.body, self.sizes, self.settings)
+        if level:
+            level = self.base + level
+            if _key_text(line.text) in self.outline_titles:
+                self.prev = line
+                return  # the outline already gave this heading
         if level:
             self._add_heading(line, level)
         else:
             self._add_text(line)
         self.prev = line
 
+    def _emit_outline_before(self, y: float | None) -> None:
+        while self.entries and (y is None or self.entries[0][0] <= y):
+            _, level, title = self.entries.pop(0)
+            self._close()
+            self.items.append(Item("heading", self.page, text=title, level=level, outline=True))
+            self.prev = None
+
     def finish(self) -> list[Item]:
+        self._emit_outline_before(None)
         self._close()
         self._emit_tables_before(None)
         return self.items
+
+
+def _key_text(text: str) -> str:
+    """Text compared without case, spaces or punctuation."""
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def in_page_order(entries: list[tuple]) -> list[tuple]:
+    """The longest run of (level, page, title) entries whose pages never go backwards. A few bookmarks that point
+    elsewhere (a cross-reference, a wrong target) are dropped instead of losing the whole outline."""
+    ends, chains = [], []  # ends[n] is the lowest last page of a run of n+1 entries, chains[n] that run
+    for entry in entries:
+        n = bisect.bisect_right(ends, entry[1])
+        chain = (entry, chains[n - 1] if n else None)
+        ends[n:n + 1], chains[n:n + 1] = [entry[1]], [chain]
+    out, chain = [], chains[-1] if chains else None
+    while chain:
+        out.append(chain[0])
+        chain = chain[1]
+    return out[::-1]
+
+
+def outline_entries(toc: list, pages: int, settings: Settings) -> list[tuple[int, int, str]]:
+    """(level, page, title) from the PDF's outline in page order, or nothing if it is too short (D51)."""
+    entries = [(level, page, " ".join(title.split())) for level, title, page in toc if 1 <= page <= pages and title.strip()]
+    entries = in_page_order(entries)
+    if not settings.outline_min_entries or len(entries) < settings.outline_min_entries:
+        return []
+    top = min(level for level, _, _ in entries)
+    return [(level - top + 1, page, title) for level, page, title in entries]
+
+
+def place_entry(title: str, lines: list[Line], height: float) -> float:
+    """Where an outline entry goes on its page: at the line that carries its title, else at the top. A title near
+    the top also goes to the top, so the lines just above it (a section number) stay with it."""
+    want = _key_text(title)
+    for line in lines:
+        have = _key_text(line.text)
+        if have == want or (len(have) >= 8 and have in want):
+            return line.y0 if line.y0 > height / 4 else float("-inf")
+    return float("-inf")
 
 
 def merge_page_breaks(items: list[Item]) -> list[Item]:
@@ -589,7 +650,7 @@ def demote_heading_lists(items: list[Item], large_levels: int, settings: Setting
         run.clear()
 
     for item in items:
-        listable = item.kind == "heading" and item.level <= large_levels
+        listable = item.kind == "heading" and not item.outline and item.level <= large_levels
         if listable and (not run or item.level == run[-1].level):
             run.append(item)
             continue
@@ -602,10 +663,10 @@ def demote_heading_lists(items: list[Item], large_levels: int, settings: Setting
 # ------------------------------------------------------------------ the document
 
 
-def document_title(items: list[Item], name: str) -> str:
+def document_title(items: list[Item], name: str, top: int = 1) -> str:
     """The first top-level heading in the first two pages, else the file name."""
     for item in items:
-        if item.kind == "heading" and item.level == 1 and item.page <= 2:
+        if item.kind == "heading" and not item.outline and item.level == top and item.page <= 2:
             return item.text
     return re.sub(r"[_\s]+", " ", Path(name).stem).strip()
 
@@ -636,6 +697,7 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         except OCRUnavailable:
             pass  # no Tesseract: the numbers stay missing, as before
         repaired = pdf.is_repaired
+        entries = outline_entries(pdf.get_toc(), len(heights), settings)
     drop = repeated_keys(raw, heights, settings)
     pages = [
         [l for l in lines if not (_in_margin(l, h, settings) and _key(l.text) in drop)]
@@ -651,14 +713,16 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         {s for lines, b in zip(pages, bodies) for s in heading_sizes(lines, b, settings)}, reverse=True
     )
 
+    depth = max((level for level, _, _ in entries), default=0)
     items: list[Item] = []
     infos: list[PageInfo] = []
     for number, (lines, boxes, body) in enumerate(zip(pages, tables, bodies), start=1):
-        builder = _PageBuilder(body, sizes, settings, boxes, number)
+        here = [(place_entry(t, lines, heights[number - 1]), level, t) for level, page, t in entries if page == number]
+        builder = _PageBuilder(body, sizes, settings, boxes, number, here, depth)
         for line in lines:
             builder.add_line(line)
         items.extend(builder.finish())
         chars = _page_chars(lines, boxes)
         infos.append(PageInfo(number, chars, needs_ocr=chars < settings.ocr_min_chars))
-    items = merge_page_breaks(demote_heading_lists(items, len(sizes), settings))
-    return Document(name, document_title(items, name), infos, items, repaired=repaired)
+    items = merge_page_breaks(demote_heading_lists(items, depth + len(sizes), settings))
+    return Document(name, document_title(items, name, depth + 1), infos, items, repaired=repaired)

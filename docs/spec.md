@@ -299,6 +299,28 @@ The table finder needs column borders, so a table drawn with horizontal lines on
 ### Light stemming for keyword search (planned 2026-12-20)
 "deductible" did not match "Deductibles". The tokenizer reduces words of letters only, and longer than three, to a rough stem: plural endings, "-ing" and "-ed", a doubled final consonant and a final "e". The same rule runs on documents and questions, so the stem need not be a real word. Anything with a digit (codes, clause numbers, amounts) is left exact. It is our own code, not a library. The index records the tokenizer version and is rebuilt when it differs. It is kept only if the search scores on the test sets hold. See D33.
 
+### Headings from the outline first (planned 2026-12-20, not built)
+
+**Problem.** On a 1,644-page project manual, headings are ranked by font size across the whole file. That gave 25 levels. "SECTION" and "PART" lines, set in bold body text, ranked last, so they could not replace a stray 16 pt line, which stayed the parent of 1,507 of 3,157 chunks. A second file had the same fault (371 of 1,592).
+
+**Change, in three separate steps, each kept only if the measures below improve.**
+1. **Use the PDF's own outline (bookmarks) when it has one.** Outline entries become the top heading levels, placed before the line on their page that carries the title, or at the top of the page if none does or it is near the top. Headings found by font nest under them and are reset at each entry. A heading line that repeats an entry is not added twice. The outline is used only if it has at least `outline_min_entries` entries (3; 0 turns it off). Entries that point backwards are dropped, keeping the longest run in page order.
+2. **Rank division lines above type size.** Tried and dropped (2026-12-20): with the outline off, heading recall stayed at 51% and right section fell from 29% to 23%. See D51.
+3. **Report, do not guess.** Ingestion logs the largest share of a file's chunks under one heading, so a runaway heading is visible. No heading is removed on that basis.
+
+**Measures, taken before the change and after each step.**
+- **Heading recall with the outline switched off:** the share of outline entries for which a detected heading appears on the same page. Text is compared without spaces or punctuation. A sample of misses is checked by hand, because outline titles can be worded differently from the page.
+- **Right section:** the share of chunks whose heading path contains the outline entry that covers their page, also with the outline switched off.
+- **Runaway headings:** the largest share of chunks under one heading other than the title.
+- Outlines list only some headings, so these say nothing about false headings. That is checked by reading a sample.
+- With the outline switched on, the first two measures are true by construction and are not reported as results.
+
+**Test files.** The files already seen are for building. Before any change, set aside about 30 documents with outlines that have not been looked at (legal, specification, insurance, manual) and score them only at the end, per document and overall.
+
+**Must not get worse:** the unit tests, the search scores on the six question sets, and the chunking of the bylaws, rules and policy files (any difference is explained).
+
+**Risks.** An outline can be wrong or coarse. Files with no outline still have the fault. Files already indexed must be removed and ingested again.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

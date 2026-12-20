@@ -498,6 +498,19 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D51. Take top-level headings from the PDF's own outline
+- **Status:** Decided (the behaviour). Proposed (the minimum of 3 entries).
+- **Decision:** When a PDF has an outline (bookmarks) with at least 3 entries in page order, its entries are the top heading levels, and headings found by type nest under them. Bookmarks that point backwards are dropped. Ingestion logs the share of chunks under the widest heading.
+- **Why:** On a 1,644-page public project manual, ranking headings by type size across the file gave 25 levels. Specification section titles ranked last, so one stray 16 pt line stayed the parent of 1,507 of 3,157 chunks. The outline lists those sections.
+- **Rejected:** Ranking lines that start with Chapter, Section, Article or Part above larger type (built and measured, see History). Removing any heading that covers a large share (a guess). A parsing library such as Docling or PyMuPDF4LLM (the fault was in our ranking, not in reading text; compare them on the same score if unseen files do badly).
+- **Cost:** A wrong or coarse outline is trusted. **Files without an outline are not helped at all.** Files already indexed must be removed and ingested again.
+- **Tested (2026-12-20):** 14 public construction and flood insurance files (not in the repo), 13 with outlines. With the outline ignored, 51% of outline headings were detected and 29% of chunks sat under the right section. With it used, 99% and 95%, but that is close to true by construction and is **not an accuracy result**; it shows entries are being placed. The 1,507-chunk runaway heading is gone. The question-set documents, bylaws and rules chunk exactly as before; the home insurance policy has an outline, so its headings changed (same chunk count). Unseen documents are not scored yet.
+- **History:**
+  - 2026-12-20: first version. Division-word ranking was tried with the outline ignored: recall unchanged at 51%, right section down from 29% to 23%, and most question-set documents chunked differently, so it was removed.
+  - 2026-12-20: the first rule ignored any outline with a page out of order, which threw away two usable outlines (a claims manual and a commentary). It now drops only the stray entries.
+
+---
+
 ## Open questions
 
 1. **Wrong answer or unnecessary refusal: which is worse?** Assumed "wrong answer is worse" for both scenarios. Insurance may deserve a looser answer because an adjuster reviews every result.

@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
+from collections import Counter
 from datetime import datetime, timezone
 
-from .chunking import chunk_document
+from .chunking import Chunk, chunk_document
 from .extraction import Document, ExtractionError, Item, extract_pdf
 from .models import FileStatus
 from .ocr import OCRUnavailable, paragraphs, read_pages
@@ -35,6 +38,19 @@ def add_ocr(doc: Document, data: bytes, settings: Settings, reader=read_pages) -
     return unreadable
 
 
+log = logging.getLogger("rag.ingest")
+
+
+def widest_heading(chunks: list[Chunk], title: str) -> tuple[str, float]:
+    """The heading, other than the title, that the most chunks sit under, and their share. A large share is a sign
+    that one line was wrongly taken for a high-level heading (D51)."""
+    counts = Counter(h for c in chunks for h in set(c.heading_path) if h != title)
+    if not counts:
+        return "", 0.0
+    heading, n = counts.most_common(1)[0]
+    return heading, n / len(chunks)
+
+
 def ingest_pdf(store: Store, name: str, data: bytes, settings: Settings, reader=read_pages) -> FileStatus:
     """Ingest one file into the store (not yet committed). An unchanged file is skipped."""
     sha = hashlib.sha256(data).hexdigest()
@@ -49,6 +65,9 @@ def ingest_pdf(store: Store, name: str, data: bytes, settings: Settings, reader=
     unreadable = add_ocr(doc, data, settings, reader)
     stamp = datetime.now(timezone.utc).date().isoformat()
     chunks = chunk_document(doc, settings, ingested_at=stamp)
+    heading, share = widest_heading(chunks, doc.title)
+    log.info(json.dumps({"event": "headings", "file": name, "chunks": len(chunks), "widest": heading[:80],
+                         "share": round(share, 2)}))
     ocr_pages = sum(p.ocr for p in doc.pages)
     store.replace_file(name, dict(sha256=sha, pages=len(doc.pages), chunks=len(chunks), ocr_pages=ocr_pages,
                                   unreadable_pages=unreadable, ingested_at=stamp), chunks)

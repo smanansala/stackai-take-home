@@ -5,6 +5,7 @@ import pymupdf
 import pytest
 
 from app.chunking import chunk_document
+from app.extraction import outline_entries
 from app.extraction import ExtractionError, extract_pdf, join_lines, label_lines, starts_new_paragraph, Line
 from app.settings import Settings
 
@@ -446,3 +447,42 @@ def test_lines_used_to_divide_sections_of_prose_do_not_make_a_table():
     prose = [[(70, "The owner must keep the unit in good repair at all times and report damage.")]] * 3
     doc = extract_pdf(ruled_pdf([prose]), "p.pdf", SETTINGS)
     assert all(i.kind != "table" for i in doc.items)
+
+
+def outlined_pdf(toc):
+    """Two specification sections. A large stray line in the first must not become the parent of the second."""
+    doc = pymupdf.open()
+    for number, name in [("033000", "CONCRETE WORK"), ("055000", "METAL RAILINGS")]:
+        page = doc.new_page()
+        page.insert_text((72, 150), f"SECTION {number}", fontsize=10, fontname="hebo")
+        page.insert_text((72, 170), name, fontsize=10, fontname="hebo")
+        if number == "033000":
+            page.insert_text((72, 300), "Stray Banner Line", fontsize=18)
+        for i in range(6):
+            page.insert_text((72, 340 + i * 14), f"Body text about {name.lower()} requirements line {i}", fontsize=10)
+    if toc:
+        doc.set_toc(toc)
+    return doc.tobytes()
+
+
+def paths(data, **settings):
+    s = Settings(**settings)
+    return [c.heading_path for c in chunk_document(extract_pdf(data, "spec.pdf", s), s)]
+
+
+TOC = [[1, "03 30 00 - Concrete Work", 1], [1, "05 50 00 - Metal Railings", 2], [1, "End", 2]]
+
+
+def test_outline_entries_become_the_top_headings():
+    last = paths(outlined_pdf(TOC))[-1]
+    assert "05 50 00 - Metal Railings" in last or "End" in last
+    assert "Stray Banner Line" not in last
+
+
+def test_a_short_or_unordered_outline_is_ignored():
+    s = Settings()
+    assert outline_entries([[1, "Only", 1]], 5, s) == []
+    assert outline_entries([[1, "b", 3], [1, "a", 1], [1, "c", 4]], 5, s) == []  # too few left in order
+    stray = [[1, "a", 1], [1, "see appendix", 5], [1, "b", 2], [1, "c", 3]]
+    assert [t for _, _, t in outline_entries(stray, 5, s)] == ["a", "b", "c"]
+    assert outline_entries([[2, "a", 1], [3, "b", 2], [2, "c", 2]], 5, s) == [(1, 1, "a"), (2, 2, "b"), (1, 2, "c")]
