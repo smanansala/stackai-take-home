@@ -70,3 +70,5 @@ class QueryResponse(BaseModel):
     latency_ms: float = 0.0
     usage: Usage = Field(default_factory=Usage)
     notes: list[str] = Field(default_factory=list)
+    unsupported_claims: list[str] = Field(default_factory=list)
+    standalone_question: str | None = None

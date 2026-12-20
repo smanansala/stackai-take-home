@@ -63,6 +63,8 @@ def scripted(reply):
 def make_client(tmp_path, fake, **kw):
     # The fake's hashed vectors give low cosines, so tests that want an answer lower the floor.
     kw.setdefault("refuse_similarity", 0.0)
+    kw.setdefault("intent_check", False)  # these tests are about the answer step alone; test_pipeline.py covers the rest
+    kw.setdefault("evidence_check", False)
     api = TestClient(create_app(settings_for(tmp_path, **kw), fake))
     api.post("/ingest", files=[("files", (n, d, "application/pdf")) for n, d in DOCS.items()])
     return api

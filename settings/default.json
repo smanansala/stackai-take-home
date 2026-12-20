@@ -33,5 +33,8 @@
   "data_dir": "data",
   "refuse_similarity": 0.5,
   "refuse_keyword_coverage": 0.5,
-  "answer_sources": 8
+  "answer_sources": 8,
+  "history_turns": 6,
+  "intent_check": true,
+  "evidence_check": true
 }

@@ -382,3 +382,6 @@ Built: Mistral client with retries and a fake for tests (`app/mistral.py`), rank
 
 ### Phase 5 results (2026-12-20)
 Built `app/answer.py` and the full `/query`: refusal check (similarity, or weighted keyword coverage without embeddings), prompt with numbered sources, citation mapping, usage. Errors: 503 with no key, 502 when the model call fails. 218 tests pass, five deliberate breaks each caught. Not verified: the real model's compliance with the citation format, and the two refusal thresholds (both are guesses). History is accepted by the API but not used until phase 6.
+
+### Phase 6 results (2026-12-20)
+Built `app/guard.py` (intent, rewrite, policy, evidence check) and `app/pipeline.py` (route, search, answer, check, usage summed over up to three calls). 236 tests pass; four deliberate breaks caught. Not verified with a real model: classification quality, rewrite quality, the evidence check's miss rate, conflict wording (D39).

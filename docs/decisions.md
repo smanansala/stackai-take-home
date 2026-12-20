@@ -283,6 +283,8 @@ Numbers are never reused or renumbered.
 - **Why:** Greetings should not trigger a search, and follow-up questions like "and for level 4?" need context to be searched well.
 - **Rejected:** Keyword rules for intent. Searching on the raw question.
 - **Cost:** Two extra model calls per query, and some misclassification.
+- **History (2026-12-20):** Built as one small-model call returning JSON (intent, policy type, a reply for small talk, the standalone question), not two calls. It also carries the policy decision (D38). The last `history_turns` (6) turns are sent. Any failure (API error, unreadable JSON, empty rewrite, unknown policy type) searches the original question, so a broken classifier cannot block a question. `intent_check` can be switched off.
+- **Tested (2026-12-20, scripted model only):** routing for each branch, rewrite used for search and prompt, history cut, all fallbacks; deliberate breaks fail tests. How well the real small model classifies and rewrites is unverified.
 
 ---
 
@@ -308,6 +310,8 @@ Numbers are never reused or renumbered.
 - **Decision:** A second model pass checks each answer sentence against the sources and flags unsupported ones.
 - **Why:** Catches claims the sources don't support.
 - **Cost:** Extra latency and cost, and the check can itself be wrong. Report its measured miss rate instead of treating it as a guarantee.
+- **History (2026-12-20):** Built as a flag, not a gate. A small-model pass lists claims the sources do not support; they are returned in `unsupported_claims` and a note, and the answer is kept. Refusing or rewriting on its say-so is not done because its miss rate is unknown. Runs only on answers that were not refused; `evidence_check` setting. A reply that cannot be read gives the note "evidence check could not run".
+- **Tested (2026-12-20, scripted model only).**
 
 ---
 
@@ -347,6 +351,18 @@ Numbers are never reused or renumbered.
 - **Why:** The service should degrade, not fail, and the caller should be told when it has.
 - **Cost:** Quality silently drops to keyword level unless `notes` is read; the chat UI will show the note.
 - **Tested (2026-12-20):** `tests/test_fusion_client.py` and `tests/test_retrieval.py` with a fake and a scripted transport.
+
+### D38. Policy requests are declined with fixed text, decided by the intent call
+- **Status:** Accepted (scripted model only)
+- **Decision:** The intent call labels a message as personal-data (pii), legal-advice or medical-advice. Those get `refused: true`, `refusal_reason: "policy"` and fixed wording that says it is not legal or medical advice, with no search and no citations. Asking what a document says about a legal or medical topic is a normal question.
+- **Why:** The fixed text also satisfies the harness's disclaimer rule, and the model cannot talk itself into giving advice.
+- **Cost:** Borderline wording will be misrouted either way. The prompt says "when unsure, question", so the error leans toward answering from the documents.
+
+### D39. Conflicting editions are handled by the answer prompt only
+- **Status:** Proposed (not verified)
+- **Decision:** The answer prompt tells the model to state both values and name the source of each when sources disagree. There is no separate conflict detector.
+- **Why:** The retrieval keeps near-duplicate chunks of different editions (D18), so both values reach the model. Detecting disagreement in code would need claim extraction.
+- **Cost:** Depends on the model following the instruction. Check with the harness conflict questions on a real run.
 
 ---
 
