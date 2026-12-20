@@ -455,6 +455,18 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D48. Read numbers drawn as pictures
+- **Status:** Decided (the behaviour). Proposed (the sizes and counts).
+- **Decision:** A small image just left of a text line is read with OCR, digits only. The numbers are used when at least 3 are found and they increase through the document. One unread picture between two numbers with exactly one missing gets that number. A number joins the heading just above it; with no heading there it starts its own section.
+- **Why:** Found by running a real 58-page bylaw document (read locally, not added to the repo). Its clause numbers are visible on the page but are tiny images, so text extraction never saw them, and the clause IDs this system is built to find were missing. OCR ran only on pages with no text, which assumed a page is either all text or all scan.
+- **Rejected:** OCR on every page (slow, and it can misread text that is already exact). Inventing numbers by counting headings (would cite numbers the document may not have).
+- **Cost:** Needs Tesseract; without it the numbers stay missing. About one extra OCR call per distinct picture. Only digits: lettered or roman numbers drawn as pictures are not read. Pictures in a right-hand column or in the middle of a line are only caught if a line sits to their right. Files already indexed must be removed from the index and ingested again.
+- **Tested (2026-12-20):** unit tests with generated picture numbers. On the real document the headings now carry exactly 1 to 54 in order, and a bold sub-heading no longer covers the clauses that follow it. Two things had to be fixed on the way: OCR read 53 of 54 until each picture was scaled to 48 pixels high, and every picture shares one block of colour (the digit's shape is in a mask), so results must be cached by the rendered picture, not the stored image.
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
 ## Open questions
 
 1. **Wrong answer or unnecessary refusal: which is worse?** Assumed "wrong answer is worse" for both scenarios. Insurance may deserve a looser answer because an adjuster reviews every result.

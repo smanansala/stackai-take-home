@@ -5,7 +5,7 @@ import pymupdf
 import pytest
 
 from app.chunking import chunk_document
-from app.extraction import ExtractionError, extract_pdf, join_lines, starts_new_paragraph, Line
+from app.extraction import ExtractionError, extract_pdf, join_lines, label_lines, starts_new_paragraph, Line
 from app.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -331,3 +331,63 @@ def test_a_line_on_only_two_pages_is_kept_and_the_rule_can_be_turned_off():
     assert any("Only Two Pages" in i.text for i in doc.items)
     off = extract_pdf(sectioned_pdf(), "s.pdf", Settings(section_repeat_min_pages=0))
     assert sum("Scaffold Requirements" in i.text for i in off.items) > 1
+
+
+# ------------------------------------------------------- numbers drawn as pictures (D48)
+
+
+def number_image(text):
+    source = pymupdf.open()
+    page = source.new_page(width=4 + 6 * len(text), height=12)
+    page.insert_text((2, 9.5), text, fontsize=9, fontname="hebo")
+    return page.get_pixmap(dpi=600).tobytes("png")
+
+
+def numbered_pdf(numbers):
+    """A title, a picture of a number and a clause beside it, for each number. None draws no title."""
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    for i, (number, title) in enumerate(numbers):
+        y = 100 + i * 80
+        if title:
+            page.insert_text((72, y), title, fontsize=10, fontname="hebo")
+        page.insert_image(pymupdf.Rect(72, y + 14, 80, y + 24), stream=number_image(number))
+        page.insert_text((110, y + 22), f"(1) The rule about topic {i} applies to every owner.", fontsize=10)
+    return pdf.tobytes()
+
+
+def headings(data):
+    return [i.text for i in extract_pdf(data, "n.pdf", SETTINGS).items if i.kind == "heading"]
+
+
+def test_picture_numbers_join_their_titles_or_stand_alone():
+    pytest.importorskip("pytesseract")
+    data = numbered_pdf([("1", "Fees"), ("2", "Repairs"), ("3", None), ("4", "Pets")])
+    assert headings(data) == ["1 Fees", "2 Repairs", "3", "4 Pets"]
+
+
+def test_too_few_picture_numbers_are_ignored():
+    assert headings(numbered_pdf([("1", "Fees"), ("2", "Repairs")])) == ["Fees", "Repairs"]
+
+
+def test_labels_skip_misreads_and_fill_a_single_gap():
+    lines = [Line(str(i), 10, False, i, 1) for i in range(6)]
+    label_lines(list(zip(lines, ["1", "2", "", "4", "71", "6"])), SETTINGS)
+    assert [l.label for l in lines] == ["1", "2", "3", "4", "5", "6"]
+
+
+def test_numbers_that_share_a_stored_image_are_still_told_apart():
+    """Word draws each number as one block of colour with the digit's shape in a mask."""
+    pytest.importorskip("pytesseract")
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    black = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 66, 100), False)
+    black.clear_with(0)
+    for i, number in enumerate("1236"):
+        shape = pymupdf.Pixmap(number_image(number))
+        shape = pymupdf.Pixmap(pymupdf.csGRAY, shape)
+        shape.invert_irect(shape.irect)
+        y = 100 + i * 80
+        page.insert_image(pymupdf.Rect(72, y, 80, y + 10), stream=black.tobytes("png"), mask=shape.tobytes("png"))
+        page.insert_text((110, y + 8), f"(1) The rule about topic {i} applies to every owner.", fontsize=10)
+    assert headings(pdf.tobytes()) == ["1", "2", "3", "6"]

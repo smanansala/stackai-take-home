@@ -32,6 +32,11 @@ class Settings(BaseModel):
     column_min_gutter: float = Field(3.0, gt=0)  # points of empty space that separate two columns
     column_min_words: float = Field(4.0, gt=0)  # average words per line a band needs to count as running text
 
+    # Numbers drawn as small pictures beside the text (D48); sizes in points
+    margin_number_max_width: float = Field(30.0, ge=0)  # 0 turns it off
+    margin_number_max_height: float = Field(18.0, ge=0)
+    margin_number_min_count: int = Field(3, gt=0)
+
     # Keyword search (D33, D34)
     bm25_k1: float = Field(1.5, gt=0)
     bm25_b: float = Field(0.75, ge=0, le=1)

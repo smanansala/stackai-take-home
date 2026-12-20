@@ -10,6 +10,7 @@ import pymupdf
 from .settings import Settings
 
 DPI = 300
+DIGIT_HEIGHT = 48
 
 
 class OCRUnavailable(Exception):
@@ -55,6 +56,25 @@ def read_pages(source: bytes, numbers: list[int], settings: Settings) -> dict[in
             png = page.get_pixmap(dpi=render_dpi(page.rect.width, page.rect.height, settings)).tobytes("png")
             out[n] = read_image(png)
     return out
+
+
+def read_digits(png: bytes) -> str:
+    """The digits in a tiny picture, or "" (D48)."""
+    try:
+        import pytesseract
+        from PIL import Image, ImageOps
+    except ImportError as exc:
+        raise OCRUnavailable(str(exc)) from exc
+    image = Image.open(io.BytesIO(png)).convert("L")
+    # Tesseract reads a lone digit best about 48 pixels high with a white border around it
+    image = image.resize((max(1, image.width * DIGIT_HEIGHT // image.height), DIGIT_HEIGHT), Image.LANCZOS)
+    image = ImageOps.expand(image, 40, 255)
+    try:
+        text = pytesseract.image_to_string(image, config="--psm 7 -c tessedit_char_whitelist=0123456789")
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OCRUnavailable("the tesseract program is not installed") from exc
+    text = text.strip()
+    return text if text.isdigit() else ""
 
 
 def paragraphs(text: str) -> list[str]:

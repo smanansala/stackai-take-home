@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (267 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
+> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (271 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
 
 ## What it does
 
@@ -115,7 +115,7 @@ Target size, cap and overlap are settings. The default of 500 is a starting poin
 
 ### OCR for pages with no text
 
-Pages with no extractable text are read with OCR, and only those pages. Real text stays the first choice because it is exact.
+Pages with no extractable text are read with OCR. So are small pictures of numbers beside the text, which some PDFs use for clause numbers. Real text stays the first choice because it is exact.
 
 1. **Detect:** a page with fewer than a set number of characters (default about 20) counts as having no text.
 2. **Render and read:** PyMuPDF renders the page to an image at about 300 DPI and Tesseract (free, open source, run locally) reads it.
@@ -177,7 +177,7 @@ Needs **Python 3.10 or newer** (tested with 3.11) and, for scanned pages, the Te
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # 267 tests, under a minute, no API key needed
+pytest                                   # 271 tests, under a minute, no API key needed
 export MISTRAL_API_KEY="your-key"        # never commit the key
 python -m tools.e2e_check                # run first: a few cheap calls through every step (six questions)
 python -m tools.smoke_real               # checks model names, embeddings, JSON mode and a small end-to-end search

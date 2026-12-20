@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pymupdf
 
+from .ocr import OCRUnavailable, read_digits
 from .settings import Settings
 
 CLOSING_PUNCTUATION = (".", "!", "?", ":", ";", ")", '"', "\u201d")
@@ -31,6 +32,7 @@ class Line:
     sentence: bool = False  # part of a complete sentence set in large or bold type (D31)
     x0: float = 0.0
     x1: float = 0.0
+    label: str = ""  # a number drawn as a picture beside this line (D48)
 
 
 @dataclass
@@ -206,6 +208,49 @@ def read_lines(page: pymupdf.Page, tables: list[TableBox], settings: Settings) -
                     )
     ordered = column_order(segments, page.rect.width, settings)
     return ordered if ordered is not None else lines
+
+
+# ---------------------------------------------------- numbers drawn as pictures
+
+
+def number_pictures(page: pymupdf.Page, lines: list[Line], settings: Settings, cache: dict) -> list[tuple[Line, str]]:
+    """Tiny images just left of a text line, with the digits OCR reads in each ("" when it reads none)."""
+    found = []
+    for info in sorted(page.get_image_info(), key=lambda i: i["bbox"][1]):
+        box = pymupdf.Rect(info["bbox"])
+        if box.width > settings.margin_number_max_width or box.height > settings.margin_number_max_height:
+            continue
+        beside = [l for l in lines if l.x0 >= box.x1 and abs(l.y0 - box.y0) <= l.size]
+        if not beside:
+            continue
+        # Keyed by what is drawn, not by the stored image: Word puts the digit's shape in a mask over one
+        # shared block of colour, so different numbers can have the same image digest
+        png = page.get_pixmap(dpi=600, clip=box).tobytes("png")
+        if png not in cache:  # the same bullet icon repeated is read once
+            cache[png] = read_digits(png)
+        found.append((min(beside, key=lambda l: l.x0), cache[png]))
+    return found
+
+
+def label_lines(found: list[tuple[Line, str]], settings: Settings) -> None:
+    """Attach the numbers to their lines, only if they behave like numbering: enough of them, increasing."""
+    values = [int(text) if text else None for _, text in found]
+    accepted: list[int | None] = [None] * len(values)
+    last = 0
+    for i, value in enumerate(values):
+        later = [v for v in values[i + 1 : i + 3] if v is not None]
+        # a misread is out of step with the number before it, or with both numbers after it
+        if value is not None and value > last and (not later or any(v > value for v in later)):
+            accepted[i] = last = value
+    if sum(v is not None for v in accepted) < settings.margin_number_min_count:
+        return
+    for i in range(1, len(accepted) - 1):  # one unread picture between two numbers with exactly one missing
+        before, after = accepted[i - 1], accepted[i + 1]
+        if accepted[i] is None and before is not None and after == before + 2:
+            accepted[i] = before + 1
+    for (line, _), value in zip(found, accepted):
+        if value is not None:
+            line.label = str(value)
 
 
 # ---------------------------------------------------- headers, footers, body size
@@ -419,8 +464,19 @@ class _PageBuilder:
             self._close()
             self.current = Item("paragraph", self.page, text=line.text, size=line.size)
 
+    def _add_label(self, line: Line) -> None:
+        """A number belongs to the heading just above it; without one it starts a section of its own (D48)."""
+        if self.current is not None and self.current.kind == "heading":
+            self.current.text = f"{line.label} {self.current.text}"
+        else:
+            self._close()
+            self.current = Item("heading", self.page, text=line.label, size=line.size, level=len(self.sizes) + 1)
+        self.prev = None  # the text that follows never wraps into the heading
+
     def add_line(self, line: Line) -> None:
         self._emit_tables_before(line.y0)
+        if line.label:
+            self._add_label(line)
         level = heading_level(line, self.body, self.sizes, self.settings)
         if level:
             self._add_heading(line, level)
@@ -483,6 +539,11 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         tables = [find_tables(p) for p in pdf]
         raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
+        try:
+            cache: dict = {}
+            label_lines([f for p, lines in zip(pdf, raw) for f in number_pictures(p, lines, settings, cache)], settings)
+        except OCRUnavailable:
+            pass  # no Tesseract: the numbers stay missing, as before
         repaired = pdf.is_repaired
     drop = repeated_keys(raw, heights, settings)
     pages = [
