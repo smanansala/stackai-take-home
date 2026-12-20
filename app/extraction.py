@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 import bisect
+import json
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -17,6 +19,9 @@ from .ocr import OCRUnavailable, read_digits
 from .settings import Settings
 
 CLOSING_PUNCTUATION = (".", "!", "?", ":", ";", ")", '"', "\u201d")
+
+
+log = logging.getLogger("rag.extraction")
 
 
 class ExtractionError(Exception):
@@ -593,6 +598,19 @@ def in_page_order(entries: list[tuple]) -> list[tuple]:
     return out[::-1]
 
 
+def confirmed_share(entries: list[tuple], texts: list[str], min_chars: int) -> float:
+    """The share of outline entries whose title words are on the page they point to. Pages with no text (scans) cannot
+    be judged and are left out; 1.0 when none can be judged."""
+    judged = found = 0
+    for _, page, title in entries:
+        text = _key_text(texts[page - 1])
+        words = [w for w in re.findall(r"[^\W_]+", title.lower()) if len(w) >= 3]
+        if len(text) >= min_chars and words:
+            judged += 1
+            found += 2 * sum(w in text for w in words) >= len(words)
+    return found / judged if judged else 1.0
+
+
 def outline_entries(toc: list, pages: int, settings: Settings) -> list[tuple[int, int, str]]:
     """(level, page, title) from the PDF's outline in page order, or nothing if it is too short (D51)."""
     entries = [(level, page, " ".join(title.split())) for level, title, page in toc if 1 <= page <= pages and title.strip()]
@@ -698,6 +716,11 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
             pass  # no Tesseract: the numbers stay missing, as before
         repaired = pdf.is_repaired
         entries = outline_entries(pdf.get_toc(), len(heights), settings)
+        if entries and settings.outline_min_match:
+            share = confirmed_share(entries, [p.get_text() for p in pdf], settings.ocr_min_chars)
+            if share < settings.outline_min_match:
+                log.warning(json.dumps({"event": "outline_ignored", "file": name, "confirmed": round(share, 2)}))
+                entries = []
     drop = repeated_keys(raw, heights, settings)
     pages = [
         [l for l in lines if not (_in_margin(l, h, settings) and _key(l.text) in drop)]

@@ -26,6 +26,7 @@ class Settings(BaseModel):
     ruled_table_min_width: float = Field(0.5, gt=0, le=1)  # D50: share of the page a horizontal rule must span
     ruled_table_max_words: float = Field(8.0, ge=0)  # average words per cell; above this it is prose. 0 turns it off
     heading_list_min: int = Field(3, ge=2)  # D49: this many same-level headings in a row are a list
+    outline_min_match: float = Field(0.8, ge=0, le=1)  # D51: share of entries found on their page; 0 is off
     outline_min_entries: int = Field(3, ge=0)  # D51: use the PDF's outline if it has this many; 0 turns it off
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)

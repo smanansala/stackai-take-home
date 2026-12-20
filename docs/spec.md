@@ -305,6 +305,8 @@ The table finder needs column borders, so a table drawn with horizontal lines on
 
 **Change, in three separate steps, each kept only if the measures below improve.**
 1. **Use the PDF's own outline (bookmarks) when it has one.** Outline entries become the top heading levels, placed before the line on their page that carries the title, or at the top of the page if none does or it is near the top. Headings found by font nest under them and are reset at each entry. A heading line that repeats an entry is not added twice. The outline is used only if it has at least `outline_min_entries` entries (3; 0 turns it off). Entries that point backwards are dropped, keeping the longest run in page order.
+**Check the outline before trusting it (built 2026-12-20).** An entry is confirmed when at least half of the words in its title (numbers of one or two digits and very short words aside) appear on the page it points to. Entries on pages with no text are not judged. If fewer than `outline_min_match` (0.8; 0 turns it off) of the judged entries are confirmed, the whole outline is ignored and ingestion logs it.
+
 2. **Rank division lines above type size.** Tried and dropped (2026-12-20): with the outline off, heading recall stayed at 51% and right section fell from 29% to 23%. See D51.
 3. **Report, do not guess.** Ingestion logs the largest share of a file's chunks under one heading, so a runaway heading is visible. No heading is removed on that basis.
 

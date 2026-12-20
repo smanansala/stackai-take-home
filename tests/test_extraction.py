@@ -486,3 +486,9 @@ def test_a_short_or_unordered_outline_is_ignored():
     stray = [[1, "a", 1], [1, "see appendix", 5], [1, "b", 2], [1, "c", 3]]
     assert [t for _, _, t in outline_entries(stray, 5, s)] == ["a", "b", "c"]
     assert outline_entries([[2, "a", 1], [3, "b", 2], [2, "c", 2]], 5, s) == [(1, 1, "a"), (2, 2, "b"), (1, 2, "c")]
+
+
+def test_an_outline_whose_titles_are_not_on_their_pages_is_ignored():
+    wrong = [[1, "Quarterly Revenue Summary", 1], [1, "Employee Holiday Calendar", 2], [1, "Parking Allocation", 2]]
+    assert not any("Parking Allocation" in path for path in paths(outlined_pdf(wrong)))
+    assert any("Parking Allocation" in path for path in paths(outlined_pdf(wrong), outline_min_match=0))

@@ -34,6 +34,7 @@
   "embed_batch_size": 16,
   "ocr_max_pixels": 40000000,
   "outline_min_entries": 3,
+  "outline_min_match": 0.8,
   "ocr_min_chars": 20,
   "ocr_min_confidence": 60.0,
   "embed_model": "mistral-embed",
