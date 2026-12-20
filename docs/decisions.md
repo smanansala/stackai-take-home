@@ -166,12 +166,14 @@ Numbers are never reused or renumbered.
   - 2026-12-20: proposed. Evidence: `tests/test_corpus_v2.py` (rule text, appendix A).
 
 ### D28. Drop decoration lines
-- **Status:** Proposed
-- **Decision:** A line with no letters or digits (rows of asterisks, rules made of dashes or underscores) is dropped. A run of bold lines that together exceed the bold heading limit is body text, not a heading.
+- **Status:** Accepted
+- **Decision:** A line with no letters or digits (rows of asterisks, rules made of dashes or underscores) is dropped.
 - **Why:** Guide specifications frame notes with rows of asterisks; the framing became a heading and every note was filed under it (test `test_asterisk_banner_is_not_a_heading`).
 - **Cost:** A legitimate line made only of symbols (a lone "***" scene break) is lost; nothing in the target documents depends on one.
+- **Tested:** 2026-12-20. The guide specification's banners no longer reach any heading path. The NOTE text inside a banner is a full sentence in bold, so D31 keeps it as body text; no separate rule for long bold runs was needed.
 - **History:**
   - 2026-12-20: proposed. Evidence: `tests/test_corpus_v2.py` (guide specification).
+  - 2026-12-20: built in `read_lines` and accepted on the generated corpora.
 
 ### D29. Merge very small chunks into a neighbour
 - **Status:** Proposed

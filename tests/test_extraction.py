@@ -210,3 +210,12 @@ def test_a_short_cover_page_uses_the_body_size_of_the_file():
     cover = [("Safety Standard", 30, True, 200)]
     doc = extract_pdf(make_pdf([cover, body(["Body text of the second page goes here and is long enough."] * 6, 100)]), "t.pdf", SETTINGS)
     assert doc.items[0].kind == "heading" and doc.items[0].text == "Safety Standard"
+
+
+# ---------------------------------------------------------------- D28: decoration lines
+def test_a_row_of_asterisks_is_dropped_and_not_made_a_heading():
+    page = [("*" * 60, 9, True, 100), ("NOTE: Edit this section to suit the project and delete the note.", 9, True, 114),
+            ("*" * 60, 9, True, 128)] + body(["Real text of the clause follows here and is long enough to count."] * 3, 160, 9)
+    doc = extract_pdf(make_pdf([page, body(["Second page text."], 100, 9)]), "t.pdf", SETTINGS)
+    assert not any("*" in i.text for i in doc.items)
+    assert any("NOTE: Edit this section" in i.text for i in doc.items)

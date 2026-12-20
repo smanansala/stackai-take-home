@@ -112,6 +112,8 @@ def read_lines(page: pymupdf.Page, tables: list[TableBox]) -> list[Line]:
             if _inside(tables, (x0 + x1) / 2, (y0 + y1) / 2):
                 continue
             text = re.sub(r"\s+", " ", "".join(s["text"] for s in raw["spans"])).strip()
+            if not any(ch.isalnum() for ch in text):
+                continue  # a rule or a row of asterisks (D28)
             lines.append(
                 Line(text, max(s["size"] for s in spans), all(_is_bold(s) for s in spans), y0, page.number + 1)
             )

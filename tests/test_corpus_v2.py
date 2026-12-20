@@ -135,7 +135,6 @@ def test_three_column_clause_stays_whole():
     assert with_phrases("con", RULE, "not accepted for masonry or roofing crews")
 
 
-@defect("D28: asterisk banner lines become headings")
 def test_asterisk_banner_is_not_a_heading():
     for c in chunks("con", GUIDE):
         assert "*****" not in " ".join(c.heading_path)
