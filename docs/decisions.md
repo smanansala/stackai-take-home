@@ -293,13 +293,17 @@ Numbers are never reused or renumbered.
 - **Cost:** More code and a second index. To be justified by running the test set three ways: keywords only, embeddings only and hybrid.
 - **Tested (2026-12-20):** `retrieval_mode` is a setting (`keywords`, `embeddings`, `hybrid`). With a fake embedder that knows one synonym group, `tests/test_retrieval.py` shows keyword search returns nothing for "car" while hybrid finds the "automobile" passage. This proves the plumbing, not the quality of Mistral embeddings: that waits for `tools/smoke_real.py` and a real-key harness run.
 
-### D17. Merge with reciprocal rank fusion, k=60
-- **Status:** Proposed
-- **Decision:** Score each chunk as 1/(60 + rank) in each list and add the scores.
-- **Why:** BM25 and cosine scores are on different scales and cannot be compared directly. Rank fusion uses only ranks, needs no tuning data and rewards chunks that both searches like.
-- **Rejected:** A weighted sum of normalized scores (needs normalization and a weight to tune). Interleaving results (ignores agreement).
-- **Cost:** Ignores how strong a match is, counts both lists equally and can put the right chunks in the wrong order. For that reason the refusal threshold uses the raw embedding similarity, not the fused score. Compare against a weighted sum on the test set.
-- **Tested (2026-12-20):** `app/fusion.py` `rrf` checked by hand calculation; a deliberately broken formula fails 7 tests. The weighted-sum comparison is not done.
+### D17. Merge with reciprocal rank fusion, k=10
+- **Key decision:** built for input we cannot predict. Users word questions their own way, so search must not depend on them using the document's terms.
+- **Status:** Decided (the method and the lean). Proposed (the value 10).
+- **Decision:** Score each chunk as 1/(10 + rank) in each list and add the scores.
+- **Why:** BM25 and cosine scores are on different scales, so only ranks are used. The assumption about users sets the value: they are non-technical, have not read the whole document, will describe things in other words than it uses and will rarely type exact terms. Then one of the two searches is often blind, and agreement between them is a weak signal. A low k lets each search's best pick survive; keyword search still carries the cases where someone does type an ID.
+- **Rejected:** k=60, the usual default (rewards agreement; lost more everyday-word questions, see History). A weighted sum of normalized scores (best on right page first, but adds a weight to choose). Taking turns between the lists (right ID first only 27 of 72 times). Counting meaning twice (worse on IDs). Meaning only (found 34 of 72 IDs in the top 5).
+- **Cost:** When one search is confidently wrong, its bad pick gets through more easily. Many near-identical passages, such as two editions of a form, get less help from agreement. Ignores how strong a match is.
+- **Tested (2026-12-20):** synthetic documents, real embeddings. k=60 against k=10: everyday-word questions 9 against 11 of 13 in the top 8; bare IDs ranked first 68 against 70 of 72, all 72 in the top 5 both times; test questions 55 of 58 both times. The sets are small, the everyday-word questions were written by the builder, and the value was chosen on them, so treat it as a starting point to check with real users' questions.
+- **History:**
+  - 2026-12-19: k=60.
+  - 2026-12-20: changed to 10 for the assumption about users above, with the numbers above. Ten ways of merging were compared, including the weighted sum that had not been tried.
 
 ### D18. Rerank: deduplicate first, add a model rerank later
 - **Status:** Proposed

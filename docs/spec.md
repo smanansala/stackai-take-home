@@ -63,6 +63,7 @@ Impact
 | Response-time target | Under 6 s end to end, evidence check always on. |
 | Scanned pages and tables | Pages with no extractable text are read with free OCR (Tesseract) and marked as OCR in citations. Pages OCR cannot read reliably are flagged and reported. |
 | How we prove it works | Two golden sets of about 25 questions each, one per scenario, with fixed metrics, plus a generality check (see Validation plan). |
+| How users ask | Non-technical users who have not read the whole document: they describe things in their own words and rarely type IDs or exact terms. Search leans towards each method’s best pick (D17). |
 | Corpus size | Under 1,000 PDFs in total. Ingestion is batched and resumable because embedding about 80,000 chunks through the API takes real time and may hit rate limits. |
 
 ## Tradeoff priorities
@@ -161,7 +162,7 @@ A hosted OCR service such as Mistral’s would read tables better but costs per 
 | Extraction | Per-page text with PyMuPDF; OCR with Tesseract on pages with no text | OCR every page; one text dump per file | OCR is slower and can misread characters, so OCR text is marked and checked |
 | Intent detection | Small Mistral call labels the message as chit-chat or knowledge question; when unsure, retrieve | Keyword rules; always retrieve | One extra call per query; some misclassification |
 | Query rewrite | Small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
-| Retrieval | Own BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | RRF ignores score size, so a very strong match is not boosted |
+| Retrieval | Own BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=10 (D17) | Weighted score sum; embeddings only; keywords only | RRF ignores score size, so a very strong match is not boosted |
 | Rerank | Deduplicate and keep the top 5 by fused rank; an LLM-based rerank is the planned upgrade | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
 | Refusal | Return “insufficient evidence” when the best chunks fall below a similarity threshold, set per scenario | Always answer; ask the model to self-judge | Some answerable questions refused |
 | Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers; no citations | Longer prompts; occasional over-short answers |

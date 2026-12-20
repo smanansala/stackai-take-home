@@ -55,7 +55,7 @@ class Settings(BaseModel):
     intent_check: bool = True
     evidence_check: bool = True
     candidate_pool: int = Field(30, gt=0)
-    rrf_k: int = Field(60, gt=0)
+    rrf_k: int = Field(10, gt=0)  # D17: low, so one search's best pick survives
 
     # Mistral API (D5)
     mistral_base_url: str = "https://api.mistral.ai/v1"

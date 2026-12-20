@@ -27,7 +27,7 @@
   "retrieval_top_k": 8,
   "retrieval_mode": "hybrid",
   "candidate_pool": 30,
-  "rrf_k": 60,
+  "rrf_k": 10,
   "mistral_base_url": "https://api.mistral.ai/v1",
   "mistral_timeout_s": 60.0,
   "mistral_max_retries": 4,
