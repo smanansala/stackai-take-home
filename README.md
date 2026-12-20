@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** Everything in the plan in [docs/spec.md](docs/spec.md) is built and tested (267 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
+> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (267 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
 
 ## What it does
 
@@ -42,7 +42,7 @@ Impact
 - Slow answers delay payment to customers.
 - A cited answer speeds up routine checks, so specialists can focus on hard cases.
 
-Scenario B is the stricter case: accuracy comes first and a slower, cited answer is acceptable because an adjuster reviews before acting. Both run on the same code with different settings.
+Scenario B is the stricter case: accuracy comes first and a slower, cited answer is acceptable because an adjuster reviews before acting. Both run on the same code, currently with the same default settings.
 
 ## Constraints from the brief
 
@@ -75,7 +75,7 @@ flowchart TD
         F --> S2
         S1 --> M[Reciprocal rank fusion]
         S2 --> M
-        M --> K[Deduplicate and rerank]
+        M --> K[Drop exact repeats, keep the top 8]
         K --> T{Above similarity threshold?}
         T -- no --> R2[Insufficient evidence]
         T -- yes --> G[Generate answer with citations]
@@ -99,15 +99,15 @@ Structure-aware chunking with a size cap and a small overlap, falling back to a 
 3. **Pack paragraphs to a target size** of about 500 tokens with a hard cap near 600. A paragraph over the cap is split at sentence boundaries, never mid-sentence.
 4. **Overlap 10 to 15 percent** (about 50 to 75 tokens), carried over as whole sentences.
 5. **Keep tables whole.** Each table is its own chunk, written as text with its header row repeated. A long table splits into row groups, each repeating the header.
-6. **Prefix every chunk with context:** file title and heading path. The embedding and the BM25 index both use the prefixed text.
+6. **Prefix every chunk with context:** file title, heading path, the words of the file name and the version or date stated on page 1. The embedding and the BM25 index both use the prefixed text.
 7. **Fall back gracefully.** With no detectable headings, a sliding window over sentences is used at the same size and overlap. Pages with no extractable text go to OCR (see below) and are then chunked like any other page.
 8. **Store metadata** on every chunk: file, start page, end page, heading path, chunk index and ingestion date.
 
-Target size, cap and overlap are settings. The evaluation compares 250, 500 and 800 tokens to justify the default.
+Target size, cap and overlap are settings. The default of 500 is a starting point: comparing 250, 500 and 800 tokens is *(planned)*. Because a chunk never crosses a heading, documents with frequent headings produce chunks far smaller than the target.
 
 | Consideration | Why it matters | Cost we accept |
 | --- | --- | --- |
-| Chunk size | Small chunks retrieve precisely but lose context; large chunks dilute the embedding | About 500 tokens is a starting point, tuned on the test set |
+| Chunk size | Small chunks retrieve precisely but lose context; large chunks dilute the embedding | About 500 tokens is a starting point, not yet tuned |
 | Overlap | Protects answers that straddle a boundary | About 10 to 15 percent more chunks |
 | Tables | A value without its column name is misleading | Repeated headers add tokens; table detection can miss on messy PDFs |
 | Context prefix | Short chunks make no sense alone | Slightly higher embedding cost |
@@ -145,14 +145,9 @@ The thresholds are settings. OCR can misread characters (an O for a 0, an l for 
 
 ## Settings
 
-Everything that varies by document set lives in a settings file, so one codebase serves different uses. The main settings are chunk size, cap and overlap; number of results passed on; similarity threshold; model names for each step; and the latency budget.
+Everything that varies by document set lives in a settings file, so one codebase serves different uses. The main settings are chunk size, cap and overlap; number of results passed on; refusal thresholds; and model names for each step.
 
-The evaluation uses two scenario presets with the same code:
-
-| Scenario | Emphasis |
-| --- | --- |
-| Construction project assistant | Exact codes and tables; accuracy first |
-| Insurance claims and policy assistant | Stricter accuracy; endorsements that override base forms and version conflicts; no coverage decisions or legal conclusions; slower answers accepted |
+Only one settings file ships, `settings/default.json`, and both evaluation scenarios run with it. Separate settings for each scenario are *(planned)*, for when the thresholds have been measured.
 
 ## API
 
@@ -217,15 +212,19 @@ Keyword-only retrieval, 2026-12-20 (questions where the right page was in the to
 
 The first four sets were used while building, so they show the system works on what it was built against, not how it does on new documents. The misses on the reworded questions are what search by meaning is meant to fix; that has not been measured. A full run with real answers has not been done.
 
-Measured per run: retrieval hit rate at 5, citation accuracy, unsupported claims, correct and false refusal rates, intent accuracy, policy compliance, and latency. A generality check then ingests a few unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
+On a full run the harness reports retrieval hit rate, citation accuracy, correct and false refusals, and latency. Checking the unsupported-claim rate and trying a few unrelated public PDFs as a generality check are *(planned)*.
 
 ## Limits and next steps
 
 - OCR is free and local (Tesseract), so it misreads more than a paid service, especially on tables and poor scans. OCR pages are marked in citations, and low-confidence pages are flagged and not searched.
 - Tables rely on layout detection and can be missed on messy files.
-- The evidence check is a language model and can miss errors; its measured miss rate is reported, not assumed to be zero.
+- The evidence check is a language model and can miss errors; its miss rate has not been measured.
 - Brute-force search is sized for under 1,000 PDFs.
-- No per-user access control: all ingested documents are searchable by every user.
+- No per-user access control: all ingested documents are searchable by every user. There is no way to delete a document through the API.
+- Heading detection is often wrong on real documents (list labels or fragments read as headings), which affects chunk size and section labels.
+- Keyword search only handles the letters a to z and digits: accented words are split and scripts such as Chinese are not searchable by keyword.
+- A page with both text and a scanned image is not OCR'd, so the text in the image is missed.
+- The log records the question and counts, not the answer or its sources.
 
 ## Libraries and services
 
