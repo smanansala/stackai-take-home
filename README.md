@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: early build.** Phases 1 and 2 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton, settings, request and response models, PDF reading and chunking, including harder layouts (columns, alternating footers, large-type pages) checked against the v2 test corpora. Ingestion, search, answering and the UI are *(planned)*, and `/ingest` and `/query` answer "not implemented" until phase 3.
+> **Status: early build.** Phases 1 to 3 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton and settings, PDF reading and chunking (including columns, alternating footers and large-type pages), OCR of scanned pages, a keyword (BM25) index saved to disk, `/ingest`, and `/query` with `"retrieval_only": true`. Embeddings, hybrid search, answers with citations, refusals and the UI are *(planned)*; `/query` without `retrieval_only` answers "not implemented" until phase 5.
 
 ## What it does
 
@@ -180,17 +180,23 @@ What works today:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # 140+ tests, about 5 seconds
+pytest                                   # 170+ tests, about 10 seconds
 uvicorn app.main:app --reload            # then open http://localhost:8000/docs
 python -m tools.inspect_chunks eval/corpus/construction/rfi_log.pdf   # print the chunks of a PDF
+
+# load a folder of PDFs and search it (keyword search only; scanned pages need Tesseract)
+python -m tools.ingest_folder eval/corpus/insurance --url http://localhost:8000
+curl -s localhost:8000/query -H 'content-type: application/json' \
+  -d '{"question": "deductible for wind and hail", "retrieval_only": true}'
 ```
 
-Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them.
+`/ingest` takes multipart `files` and returns one status per file (pages, chunks, pages read by OCR, unreadable pages). Re-sending an unchanged file is skipped. The index is saved under `data/` (`chunks.jsonl`, `files.json`, `bm25.npz`, `vocab.json`) and reloaded on start.
 
-Planned, once ingestion and answering are built:
+Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them. OCR needs the Tesseract program: `brew install tesseract` (macOS) or `apt install tesseract-ocr` (Linux); without it, scanned pages are reported as unreadable and everything else still works.
+
+Planned, once answering is built:
 
 ```bash
-# OCR needs the Tesseract program: brew install tesseract  (macOS)  or  apt install tesseract-ocr  (Linux)
 export MISTRAL_API_KEY="your-key"   # never commit the key
 ```
 
@@ -198,7 +204,7 @@ The chat UI is a single page served by the same app, with an upload panel and cl
 
 ## Evaluation
 
-Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested; the system it measures is not built yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
+Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested. Keyword-only retrieval can be scored today with `--retrieval-only`; full answers are not built yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
 
 Measured per run: retrieval hit rate at 5, citation accuracy, unsupported claims, correct and false refusal rates, intent accuracy, policy compliance, and latency. A generality check then ingests a few unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
 

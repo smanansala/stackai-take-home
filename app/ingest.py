@@ -24,7 +24,9 @@ def add_ocr(doc: Document, data: bytes, settings: Settings, reader=read_pages) -
     unreadable, new_items = [], []
     for number in todo:
         result = results.get(number)
-        if result is None or not result.text.strip() or result.confidence < settings.ocr_min_confidence:
+        if result is not None and not result.text.strip():
+            continue  # OCR found nothing: a blank, cover or back page, not a failure
+        if result is None or result.confidence < settings.ocr_min_confidence:
             unreadable.append(number)
             continue
         doc.pages[number - 1].ocr = True

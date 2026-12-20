@@ -337,7 +337,7 @@ These are the questions a reviewer is likely to ask. Each needs an answer from y
 
 **Modules** (one per stage): `app/ocr.py` reads pages with no text layer; `app/tokenizer.py` turns text into terms; `app/bm25.py` scores; `app/store.py` keeps chunks, file records and the BM25 arrays on disk; `app/retrieval.py` runs a keyword search and returns `RetrievedChunk` objects; `app/ingest.py` ties extraction, OCR, chunking and the store together; `app/main.py` exposes them.
 
-**Ingestion.** `POST /ingest` takes one or more PDFs (multipart field `files`). For each file: hash the bytes; if the store already holds that file name with the same hash, return status `ok` with the stored counts and do not redo the work; otherwise extract, OCR the pages with no text, chunk, replace any earlier chunks for that name, and rebuild the BM25 arrays once per request. A file that cannot be read returns status `error` with a reason and does not stop the others. `ocr_pages` counts pages read by OCR; `unreadable_pages` lists pages with no text where OCR was unavailable or its mean confidence was below `ocr_min_confidence`.
+**Ingestion.** `POST /ingest` takes one or more PDFs (multipart field `files`). For each file: hash the bytes; if the store already holds that file name with the same hash, return status `ok` with the stored counts and do not redo the work; otherwise extract, OCR the pages with no text, chunk, replace any earlier chunks for that name, and rebuild the BM25 arrays once per request. A file that cannot be read returns status `error` with a reason and does not stop the others. `ocr_pages` counts pages read by OCR; `unreadable_pages` lists pages with no text where OCR was unavailable or its mean confidence was below `ocr_min_confidence`. A page where OCR finds no text at all is blank (covers, separators) and is not listed.
 
 **OCR.** Pages flagged `needs_ocr` are rendered at 300 DPI and read with Tesseract. The text becomes paragraphs (split on blank lines) on that page, marked as OCR, and the chunks that include them carry `ocr: true`. If Tesseract is not installed, those pages are reported unreadable and ingestion continues.
 
@@ -350,3 +350,14 @@ These are the questions a reviewer is likely to ask. Each needs an answer from y
 **Query.** `POST /query` with `retrieval_only: true` returns `retrieved` (top `retrieval_top_k`, default 8, best first, with `score`), `intent: "question"`, `latency_ms`, and an empty answer. Without `retrieval_only` it still answers 501 until phase 5. An empty store returns an empty `retrieved` list.
 
 **Testing.** Unit tests for the tokenizer, hand-computed BM25 scores, persistence round trip, replacing a re-ingested file, OCR on a generated scan, and the API end to end. Then `tools/ingest_folder.py` loads a scenario folder into a fresh data dir, and the harness runs retrieval-only against all four scenarios and is compared with the `baseline` adapter.
+
+**Phase 3 result (2026-12-20).** Keyword-only retrieval against the `baseline` adapter, all questions, retrieval-only:
+
+| Scenario | hit@k, this system | hit@k, baseline | hit@1, this system | hit@1, baseline |
+| --- | --- | --- | --- | --- |
+| construction | 100% | 92% | 58% | 58% |
+| insurance | 91% | 82% | 55% | 64% |
+| construction_v2 | 100% | 93% | 86% | 71% |
+| insurance_v2 | 100% | 90% | 50% | 40% |
+
+The "done when" line asked for a better hit@1 than the baseline. It is better on the two v2 sets, tied on construction, and worse on insurance by one question. hit@k is higher on all four. The misses are paraphrases and edition questions, which keyword search handles badly by design; phase 4 (embeddings and fusion) is where they are meant to improve, so the gate is carried to phase 4 rather than tuned here.

@@ -131,6 +131,14 @@ def test_low_confidence_or_missing_tesseract_makes_the_page_unreadable_not_fatal
     assert status.status == "ok" and status.unreadable_pages == [1] and status.chunks > 0
 
 
+def test_a_page_where_ocr_finds_nothing_is_blank_not_unreadable(tmp_path):
+    s = settings_for(tmp_path)
+    store = Store(s.data_dir, s)
+    empty = lambda data, nums, st: {n: OcrResult("", 0.0) for n in nums}  # noqa: E731
+    status = ingest_pdf(store, "a.pdf", blank_doc_bytes(), s, empty)
+    assert status.unreadable_pages == [] and status.ocr_pages == 0 and status.chunks > 0
+
+
 def test_paragraph_splitting_joins_lines_inside_a_block():
     assert paragraphs("a b\nc\n\n\nd\n\n  \ne f") == ["a b c", "d", "e f"]
 
