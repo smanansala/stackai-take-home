@@ -281,6 +281,9 @@ The spec's requirements are built in small phases. Each phase ends with passing 
 
 **Chunks.** Sections run from one heading to the next and are packed separately, so a chunk never crosses a heading. Paragraphs are packed up to the target size. When the next paragraph would pass the target, the chunk is closed and the next one starts with the last whole sentences of the closed chunk, up to the overlap size, unless that would push it past the cap. A paragraph over the cap is split at sentence ends; a single sentence over the cap is split at word boundaries as a last resort. A chunk's page range covers its own text, not the overlap. A table is one chunk when it fits under the cap; otherwise it is split into row groups that each repeat the header row. A short paragraph that starts with "Table" directly before or after a table is kept with it as its caption. Every chunk carries a context prefix (document title and heading path) used for both indexes.
 
+### Cheap end-to-end check (planned 2026-12-20)
+`tools/e2e_check.py` is what to run first once billing is on, instead of the full question sets. It calls each model once and stops at the first failure, ingests two small sample PDFs (one with a scanned page) and asks six questions, one for each path: clause lookup, scanned page, follow-up, unanswerable, greeting and medical advice. A step that silently falls back counts as a failure. The same code runs in the tests against the fake client. See D47.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

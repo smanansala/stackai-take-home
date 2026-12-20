@@ -439,6 +439,16 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D47. A six-question check before any paid test run
+- **Status:** Decided
+- **Decision:** `python -m tools.e2e_check` runs first whenever the key, the models or the pipeline change. The full harness sets run only after it passes, when quality is being measured.
+- **Why:** Calls are paid. Proving that every step runs needs a few calls, not every question.
+- **Rejected:** Running the harness every time (every question, each up to four model calls). Relying on `smoke_real` (it checks the models and search, not answers, intent, refusals or follow-ups).
+- **Cost:** It says nothing about quality, and six questions cannot catch a problem that only some documents trigger.
+- **Tested (2026-12-20):** passes against the fake client; stops after one call on a billing error. Not yet run with a working key.
+
+---
+
 ## Open questions
 
 1. **Wrong answer or unnecessary refusal: which is worse?** Assumed "wrong answer is worse" for both scenarios. Insurance may deserve a looser answer because an adjuster reviews every result.
