@@ -38,7 +38,8 @@ def create_app(settings: Settings | None = None, mistral: Mistral | None | objec
 
     @app.get("/", include_in_schema=False)
     def page() -> FileResponse:
-        return FileResponse(PAGE, media_type="text/html")
+        # no-cache: otherwise a browser can keep showing an older page after an update
+        return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/documents")
     def documents() -> dict:

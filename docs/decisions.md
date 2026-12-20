@@ -330,6 +330,16 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D42. The chat page shows search results when no answer can be generated
+- **Status:** Decided
+- **Decision:** On a 503 (no key) or 502 (model call failed) the page repeats the question with `retrieval_only` and shows up to three passages with file and page, labelled as search results and not an answer. The raw error sits under "Technical details".
+- **Why:** Opening the page without a working key showed only "Use retrieval_only: true to search", which a page user cannot do. Search works without a model.
+- **Rejected:** Keeping the bare error. Returning passages from `/query` itself on failure: it would hide failures from API callers and the harness.
+- **Cost:** A second request after a failure. The passages have not passed the refusal threshold, so they may not contain the answer.
+- **Tested (2026-12-20):** in a browser with no key: upload of a PDF with a scanned page, question, passages shown.
+
+---
+
 ## Settings and testing
 
 ### D23. Everything that varies by corpus is a setting

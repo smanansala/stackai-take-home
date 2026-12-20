@@ -391,3 +391,13 @@ Built `app/static/index.html`, `GET /` and `GET /documents`, and per-request JSO
 
 ### Phase 8 results (2026-12-20)
 Hardening (empty, oversized, non-PDF and crashing files reported per file without losing the rest; directory parts of upload names dropped), a test that every setting is read somewhere, README rewritten to match what exists, `docs/overnight-report.md`. 252 tests pass. Retrieval-only harness after all changes: 12/12, 10/11, 14/14, 10/10, against baseline 11/12, 9/11, 13/14, 9/10.
+
+### Phase 9: work that needs no model (planned 2026-12-20)
+The API key can list models but cannot call them (no billing), so this phase covers what can be checked without one.
+
+- **Chat page.** Test it in a browser. When an answer cannot be generated (503 no key, 502 model call failed), show the closest passages from search instead of only an error (D42).
+- **Edition miss (I01).** Find out why the 01/2023 form is not retrieved, and fix it only if the fix is general and does not lower the other results.
+- **PDF reading.** The running header that leaks into OSHA chunks and the many short fragments on two real PDFs.
+- **Harder questions.** More unanswerable, reworded and small-talk questions, in new files so the earlier results stay comparable.
+- **Awkward files.** Huge, empty, corrupt and password-protected PDFs.
+- **README.** Minimum Python version and current status.

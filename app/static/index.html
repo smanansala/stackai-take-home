@@ -69,7 +69,11 @@ async function api(path, options) {
   const r = await fetch(path, options);
   let body = null;
   try { body = await r.json(); } catch (e) { /* not JSON */ }
-  if (!r.ok) throw new Error((body && body.detail) ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)) : r.status + " " + r.statusText);
+  if (!r.ok) {
+    const err = new Error((body && body.detail) ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)) : r.status + " " + r.statusText);
+    err.status = r.status;
+    throw err;
+  }
   return body;
 }
 
@@ -151,6 +155,26 @@ function addCitations(message, res) {
   message.append(row);
 }
 
+// No model (503) or a failed model call (502): search still works, so show what it found.
+async function showPassages(q, error) {
+  const res = await api("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ question: q, retrieval_only: true }) });
+  const why = error.status === 503 ? "No language model is configured." : "The language model could not be reached.";
+  const m = addMessage("assistant", why + (res.retrieved.length
+    ? " These are the closest passages from your documents. They are search results, not an answer."
+    : " Search found no matching passages."), { refused: true });
+  for (const h of res.retrieved.slice(0, 3)) {
+    const box = el("div", "source");
+    box.append(el("strong", "", h.file + ", " + pageLabel(h) + (h.ocr ? " (scanned)" : "")));
+    box.append(el("div", "", h.text));
+    m.append(box);
+  }
+  const details = el("details", "note small");
+  details.append(el("summary", "", "Technical details"), el("div", "", [error.message, ...(res.notes || [])].join(" | ")));
+  m.append(details);
+  $("log").scrollTop = m.offsetTop;
+}
+
 $("ask").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const q = $("q").value.trim();
@@ -171,7 +195,11 @@ $("ask").addEventListener("submit", async (ev) => {
     history.push({ role: "user", content: q }, { role: "assistant", content: res.answer });
   } catch (e) {
     wait.remove();
-    addMessage("assistant", "Something went wrong: " + e.message, { refused: true });
+    let shown = false;
+    if (e.status === 502 || e.status === 503) {
+      try { await showPassages(q, e); shown = true; } catch (inner) { /* report the first error below */ }
+    }
+    if (!shown) addMessage("assistant", "Something went wrong: " + e.message, { refused: true });
   } finally { $("send").disabled = false; $("q").focus(); }
 });
 $("q").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("ask").requestSubmit(); } });
