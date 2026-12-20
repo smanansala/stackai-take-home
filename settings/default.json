@@ -36,5 +36,6 @@
   "answer_sources": 8,
   "history_turns": 6,
   "intent_check": true,
-  "evidence_check": true
+  "evidence_check": true,
+  "max_upload_mb": 50.0
 }

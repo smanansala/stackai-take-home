@@ -41,6 +41,7 @@ class Settings(BaseModel):
     refuse_similarity: float = 0.5
     refuse_keyword_coverage: float = 0.5
     answer_sources: int = 8
+    max_upload_mb: float = Field(50.0, gt=0)
     history_turns: int = Field(6, ge=0)
     intent_check: bool = True
     evidence_check: bool = True

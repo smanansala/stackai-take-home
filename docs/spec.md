@@ -388,3 +388,6 @@ Built `app/guard.py` (intent, rewrite, policy, evidence check) and `app/pipeline
 
 ### Phase 7 results (2026-12-20)
 Built `app/static/index.html`, `GET /` and `GET /documents`, and per-request JSON logging (D40). 243 tests pass. The page has not been opened in a browser from here: do that first thing (`uvicorn app.main:app`, then open http://localhost:8000).
+
+### Phase 8 results (2026-12-20)
+Hardening (empty, oversized, non-PDF and crashing files reported per file without losing the rest; directory parts of upload names dropped), a test that every setting is read somewhere, README rewritten to match what exists, `docs/overnight-report.md`. 252 tests pass. Retrieval-only harness after all changes: 12/12, 10/11, 14/14, 10/10, against baseline 11/12, 9/11, 13/14, 9/10.

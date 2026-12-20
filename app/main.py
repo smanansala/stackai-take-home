@@ -10,7 +10,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from .ingest import ingest_pdf
-from .models import IngestResponse, QueryRequest, QueryResponse
+from .models import FileStatus, IngestResponse, QueryRequest, QueryResponse
 from .mistral import Mistral, MistralError, make_client
 from .pipeline import run_query
 from .retrieval import search
@@ -54,8 +54,19 @@ def create_app(settings: Settings | None = None, mistral: Mistral | None | objec
         statuses = []
         started = time.perf_counter()
         for upload in files:
+            name = Path((upload.filename or "unnamed.pdf").replace("\\", "/")).name or "unnamed.pdf"
             data = await upload.read()
-            statuses.append(ingest_pdf(store, upload.filename or "unnamed.pdf", data, settings))
+            if not data:
+                statuses.append(FileStatus(file=name, status="error", error="the file is empty"))
+            elif len(data) > settings.max_upload_mb * 1024 * 1024:
+                statuses.append(FileStatus(file=name, status="error",
+                                           error=f"the file is larger than the {settings.max_upload_mb:g} MB limit"))
+            else:
+                try:
+                    statuses.append(ingest_pdf(store, name, data, settings))
+                except Exception as exc:  # one bad file must not lose the others in the same request
+                    log.exception("ingest failed for %s", name)
+                    statuses.append(FileStatus(file=name, status="error", error=f"could not be processed: {exc}"))
         store.commit(app.state.mistral)
         log.info(json.dumps({"event": "ingest", "files": len(statuses), "failed": sum(s.status != "ok" for s in statuses),
                              "chunks": len(store.chunks), "embedded": store.embedded_count(),

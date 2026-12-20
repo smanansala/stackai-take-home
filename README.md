@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: early build.** Phases 1 to 3 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton and settings, PDF reading and chunking (including columns, alternating footers and large-type pages), OCR of scanned pages, a keyword (BM25) index saved to disk, `/ingest`, and `/query` with `"retrieval_only": true`. Embeddings, hybrid search, answers with citations, refusals and the UI are *(planned)*; `/query` without `retrieval_only` answers "not implemented" until phase 5.
+> **Status: complete prototype, not yet run against the real Mistral API.** Every phase of the plan in [docs/spec.md](docs/spec.md) is built and tested (about 250 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. The model-facing parts were tested against a scripted stand-in for Mistral, because the build environment had no API key. That proves the wiring, the citation mapping and the refusal logic. It does **not** show answer quality, and the refusal thresholds and model names are untuned guesses. Run `python -m tools.smoke_real` with your key first (see "Running it"), then the evaluation harness. The page has not been opened in a browser yet.
 
 ## What it does
 
@@ -84,7 +84,7 @@ flowchart TD
     end
 ```
 
-Steps marked in the next section as *(planned)* are the threshold, the evidence check and the answer templates; the rest is the core pipeline.
+Every box above is built. The model-dependent ones (intent check, rewrite, generation, evidence check, embeddings) have been tested only against a scripted fake until `tools/smoke_real.py` is run with a real key.
 
 ## Design considerations
 
@@ -133,10 +133,10 @@ The thresholds are settings. OCR can misread characters (an O for a 0, an l for 
 | Intent detection | A small model labels the message as chit-chat or knowledge question; when unsure, search | Keyword rules; always search | One extra call per query; some misclassification |
 | Query rewrite | A small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
 | Retrieval | BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | Rank fusion ignores score size |
-| Rerank | Deduplicate and keep the top 5 by fused rank; an LLM-based rerank is the upgrade *(planned)* | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
-| Refusal *(planned)* | Return "insufficient evidence" when the best chunks fall below a similarity threshold | Always answer; ask the model to judge itself | Some answerable questions are refused |
+| Rerank | Drop exact repeats within a file and keep the top 8 by fused rank; an LLM-based rerank is the upgrade *(planned)* | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
+| Refusal | Return "insufficient evidence" when the best chunks fall below a similarity threshold | Always answer; ask the model to judge itself | Some answerable questions are refused |
 | Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers | Longer prompts |
-| Evidence check *(planned)* | A second model pass checks each answer sentence against the sources and flags unsupported ones | Trust the first answer | Extra latency and cost; the check can itself err |
+| Evidence check | A second model pass lists claims the sources do not support; they are flagged, the answer is kept | Trust the first answer | Extra latency and cost; the check can itself err |
 | Index | NumPy arrays and JSON on disk, brute-force search | A third-party vector database; an approximate index | Sized for under 1,000 PDFs |
 
 **Why hybrid search.** Keyword search finds exact terms such as clause numbers, codes and part numbers. Embedding search finds paraphrases. Reciprocal rank fusion merges the two ranked lists without having to compare their incompatible scores.
@@ -159,7 +159,9 @@ The evaluation uses two scenario presets with the same code:
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /ingest` | Upload one or more PDFs as multipart form data. Returns per-file status: pages, chunks, pages read by OCR and pages that could not be read. |
-| `POST /query` | Body: the question and optional chat history. Returns the answer, citations, retrieved chunks, detected intent and latency. |
+| `POST /query` | Body: the question, optional chat `history` and `retrieval_only`. Returns the answer, `refused` and `refusal_reason`, citations (file, page, ingestion date), retrieved chunks, intent, `unsupported_claims`, `notes`, token usage and latency. Without a `MISTRAL_API_KEY` only `retrieval_only` works (503 otherwise). |
+| `GET /documents` | The ingested files with page and passage counts. |
+| `GET /` | The chat page. |
 
 Example:
 
@@ -175,36 +177,32 @@ Interactive API docs are served by FastAPI at `/docs`.
 
 ## Running it
 
-What works today:
-
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # 170+ tests, about 10 seconds
-uvicorn app.main:app --reload            # then open http://localhost:8000/docs
+pytest                                   # about 250 tests, about 25 seconds, no API key needed
+export MISTRAL_API_KEY="your-key"        # never commit the key
+python -m tools.smoke_real               # checks model names, embeddings, JSON mode and a small end-to-end search
+uvicorn app.main:app --reload            # then open http://localhost:8000
 python -m tools.inspect_chunks eval/corpus/construction/rfi_log.pdf   # print the chunks of a PDF
 
-# load a folder of PDFs and search it (keyword search only; scanned pages need Tesseract)
+# load a folder of PDFs from the command line
 python -m tools.ingest_folder eval/corpus/insurance --url http://localhost:8000
 curl -s localhost:8000/query -H 'content-type: application/json' \
-  -d '{"question": "deductible for wind and hail", "retrieval_only": true}'
+  -d '{"question": "What is the wind and hail deductible?"}'
 ```
 
-`/ingest` takes multipart `files` and returns one status per file (pages, chunks, pages read by OCR, unreadable pages). Re-sending an unchanged file is skipped. The index is saved under `data/` (`chunks.jsonl`, `files.json`, `bm25.npz`, `vocab.json`) and reloaded on start.
+Without a key the service still starts: `/ingest` indexes for keyword search and says so in `warnings`, and `/query` works with `"retrieval_only": true`. With a key, `/ingest` also embeds each passage (cached by text, so re-uploads cost nothing).
 
-Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them. OCR needs the Tesseract program: `brew install tesseract` (macOS) or `apt install tesseract-ocr` (Linux); without it, scanned pages are reported as unreadable and everything else still works.
+`/ingest` takes multipart `files` and returns one status per file (pages, chunks, pages read by OCR, unreadable pages, or an error for an empty, oversized or unreadable file). Re-sending an unchanged file is skipped. The index is saved under `data/` and reloaded on start. Every ingest and query writes one JSON line to the `rag` logger.
 
-Planned, once answering is built:
+Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them. The two refusal thresholds (`refuse_similarity`, `refuse_keyword_coverage`) are untuned guesses: tune them on the golden sets. OCR needs the Tesseract program: `brew install tesseract` (macOS) or `apt install tesseract-ocr` (Linux); without it, scanned pages are reported as unreadable and everything else still works.
 
-```bash
-export MISTRAL_API_KEY="your-key"   # never commit the key
-```
-
-The chat UI is a single page served by the same app, with an upload panel and clickable citations *(planned)*. Open `http://localhost:8000`.
+The chat page is a single file served by the same app: upload panel with per-file status, and answers whose citations open the cited passage when clicked.
 
 ## Evaluation
 
-Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested. Keyword-only retrieval can be scored today with `--retrieval-only`; full answers are not built yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
+Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested. Keyword retrieval was scored against its baseline in phase 3 (see [docs/spec.md](docs/spec.md)); a full run with real answers has not been done yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
 
 Measured per run: retrieval hit rate at 5, citation accuracy, unsupported claims, correct and false refusal rates, intent accuracy, policy compliance, and latency. A generality check then ingests a few unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
 
