@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: early build.** Phases 1 and 2 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton, settings, request and response models, PDF reading and chunking. Ingestion, search, answering and the UI are *(planned)*, and `/ingest` and `/query` answer "not implemented" until phase 3.
+> **Status: early build.** Phases 1 and 2 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton, settings, request and response models, PDF reading and chunking, including harder layouts (columns, alternating footers, large-type pages) checked against the v2 test corpora. Ingestion, search, answering and the UI are *(planned)*, and `/ingest` and `/query` answer "not implemented" until phase 3.
 
 ## What it does
 
@@ -180,7 +180,7 @@ What works today:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # 100+ tests, about 3 seconds
+pytest                                   # 140+ tests, about 5 seconds
 uvicorn app.main:app --reload            # then open http://localhost:8000/docs
 python -m tools.inspect_chunks eval/corpus/construction/rfi_log.pdf   # print the chunks of a PDF
 ```

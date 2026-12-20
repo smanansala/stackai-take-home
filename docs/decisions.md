@@ -155,6 +155,7 @@ Numbers are never reused or renumbered.
 - **Tested:** 2026-12-19, phase 2. On the synthetic corpora the footer is removed from every page, heading levels and heading paths come out as expected on the files read by eye, and the pages found to have no text match the corpus manifest's scanned pages exactly. Real PDFs are messier and have not been tried; run a few before relying on this.
 - **History:**
   - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
+  - 2026-12-20: phase 2b refined it with D27 to D32 (columns, decoration lines, tiny chunks, per-page body size, sentences, alternating footers) after the generated v2 corpora, which copy real document layouts, exposed the failures. Still not confirmed on real files: running headers that sit inside the page body (seen in a real safety booklet, not reproduced), list labels and single-word justified runs split into their own lines (seen in a real policy form, not reproduced).
 
 ### D27. Read multi-column pages column by column
 - **Status:** Accepted
