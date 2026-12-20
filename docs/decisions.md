@@ -228,15 +228,17 @@ Numbers are never reused or renumbered.
 
 ### D33. Tokenizer keeps codes whole and adds their parts
 - **Status:** Accepted
-- **Decision:** Lowercase; a term is letters and digits with optional inner `-`, `.`, `/` or `,`, kept whole, plus the parts of any term that has separators. Commas inside numbers and a leading `$` are dropped. No stemming or stop words yet.
+- **Decision:** Lowercase; a term is letters and digits with optional inner `-`, `.`, `/` or `,`, kept whole, plus the parts of any term that has separators. Commas inside numbers and a leading `$` are dropped. Words of letters only, longer than three, are reduced to a rough stem (plural, "-ing", "-ed", doubled final consonant, final "e"). Anything with a digit stays exact. No stop words. The index records the tokenizer version and is rebuilt when it differs.
 - **Why:** The questions turn on exact strings: form numbers, standard designations, amounts. Keeping the whole term matches them exactly, and the parts still let a query for `C143` find `HPS-C143`. Nothing here depends on a document type (D1).
-- **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). Stemming from the start (adds a rule that needs evidence).
-- **Cost:** Some noise from extra part terms. Plurals do not match singulars until stemming is tried.
+- **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). No stemming (the first version; it cost a real answer, see History). A stemming library (the rules are short, and a library invites the question of whether it counts as a search library).
+- **Cost:** English endings only. Some unrelated words will share a stem, and irregular forms ("paid", "pay") still do not match. Noise from extra part terms.
 - **Tested:** 2026-12-20. Unit tests for codes, amounts, dates, list commas and soft hyphens. Keyword-only retrieval with it finds the gold page in the top 8 for 91 to 100 percent of answerable questions on the four sets. Paraphrase questions rank lower (stemming and embeddings are the open levers).
-- **Tested (2026-12-20, real document):** the lack of stemming costs answers. For "What is my deductible?" the table headed "Deductibles" ranks 47th by keywords and 2nd by embeddings, so the combined rank is 11th, outside the top 8, and the question is refused. Asked with "deductibles" it ranks 2nd combined and is answered. Stemming is not built yet.
+- **Tested (2026-12-20, real document):** the lack of stemming costs answers. For "What is my deductible?" the table headed "Deductibles" ranks 47th by keywords and 2nd by embeddings, so the combined rank is 11th, outside the top 8, and the question is refused. Asked with "deductibles" it ranks 2nd combined and is answered. Fixed by stemming (below).
+- **Tested (2026-12-20, stemming):** keyword only, the six sets went from 53 to 55 of 58 passed, right page first 59% to 62%, MRR 0.74 to 0.77. Combined: 54 to 55 passed, MRR 0.80 to 0.81. All 72 bare ID lookups still rank first by keywords. On the real policy the deductible table went from 11th to 1st combined and the question is answered.
 - **History:**
   - 2026-12-20: proposed.
   - 2026-12-20: built and accepted (phase 3).
+  - 2026-12-20: added stemming; was "no stemming". Evidence: the numbers above.
 
 ### D34. BM25 in NumPy, stored as files, rebuilt per ingest request
 - **Status:** Accepted

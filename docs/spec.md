@@ -295,6 +295,9 @@ A cover or contents page can list items (amendments, registration numbers) in he
 ### Tables ruled only with horizontal lines (planned 2026-12-20)
 The table finder needs column borders, so a table drawn with horizontal lines only is read as loose values. A second pass takes horizontal rules at least `ruled_table_min_width` (half) of the page wide. The text between two neighbouring rules is one row, words separated by a wide gap are separate cells, and a stretch with no text ends the table. It is kept as a table only if the first row has two or more cells, there is at least one more row, no row has more cells than the first, and cells average at most `ruled_table_max_words` (8) words. Each such table is its own chunk, with the first header cell added to its section path unless it ends in a colon (a label, not a title). See D50.
 
+### Light stemming for keyword search (planned 2026-12-20)
+"deductible" did not match "Deductibles". The tokenizer reduces words of letters only, and longer than three, to a rough stem: plural endings, "-ing" and "-ed", a doubled final consonant and a final "e". The same rule runs on documents and questions, so the stem need not be a real word. Anything with a digit (codes, clause numbers, amounts) is left exact. It is our own code, not a library. The index records the tokenizer version and is rebuilt when it differs. It is kept only if the search scores on the test sets hold. See D33.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

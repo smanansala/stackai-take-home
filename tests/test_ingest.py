@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.tokenizer import tokenize
 from app.ingest import add_ocr, ingest_pdf
 from app.main import create_app
 from app.ocr import OCRUnavailable, OcrResult, paragraphs
@@ -85,7 +86,7 @@ def test_no_temporary_files_are_left_after_saving(tmp_path):
     store = Store(s.data_dir, s)
     ingest_pdf(store, "a.pdf", simple_pdf("alpha"), s)
     store.commit()
-    assert sorted(p.name for p in Path(s.data_dir).iterdir()) == ["bm25.npz", "chunks.jsonl", "files.json", "vocab.json"]
+    assert sorted(p.name for p in Path(s.data_dir).iterdir()) == ["bm25.npz", "chunks.jsonl", "files.json", "tokenizer.txt", "vocab.json"]
 
 
 def test_a_store_whose_index_disagrees_with_its_chunks_is_rebuilt(tmp_path):
@@ -188,3 +189,14 @@ def test_a_new_app_instance_sees_what_was_ingested(tmp_path):
 def test_ingest_reports_each_file_and_an_error_does_not_block_the_others(tmp_path):
     r = upload(api(tmp_path), ("bad.pdf", b"nope"), ("a.pdf", simple_pdf("alpha")))
     assert [f["status"] for f in r.json()["files"]] == ["error", "ok"]
+
+
+def test_an_index_built_by_an_older_tokenizer_is_rebuilt(tmp_path):
+    s = settings_for(tmp_path)
+    store = Store(s.data_dir, s)
+    ingest_pdf(store, "a.pdf", simple_pdf("deductibles"), s)
+    store.commit()
+    (Path(s.data_dir) / "tokenizer.txt").unlink()  # as saved before versions were recorded
+    store.bm25.vocab.clear()
+    store.bm25.save(Path(s.data_dir))
+    assert Store.load(s.data_dir, s).bm25.top(tokenize("deductible"), 5)

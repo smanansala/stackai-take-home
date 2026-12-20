@@ -13,7 +13,7 @@ from .bm25 import BM25
 from .chunking import Chunk
 from .mistral import Mistral, MistralError
 from .settings import Settings
-from .tokenizer import tokenize
+from .tokenizer import VERSION as TOKENIZER_VERSION, tokenize
 
 
 class Store:
@@ -38,7 +38,9 @@ class Store:
             store.files = json.loads(files.read_text())
             if (store.dir / "bm25.npz").exists():
                 store.bm25 = BM25.load(store.dir)
-            if store.bm25.size != len(store.chunks):  # files disagree: rebuild from the chunks
+            version = store.dir / "tokenizer.txt"
+            stale = not version.exists() or version.read_text().strip() != str(TOKENIZER_VERSION)
+            if stale or store.bm25.size != len(store.chunks):  # old terms, or files disagree: rebuild from the chunks
                 store.rebuild()
             store.load_embeddings()
         return store
@@ -53,6 +55,7 @@ class Store:
         tmp.write_text("".join(json.dumps(asdict(c)) + "\n" for c in self.chunks))
         tmp.replace(self.dir / "chunks.jsonl")
         self.bm25.save(self.dir)
+        (self.dir / "tokenizer.txt").write_text(str(TOKENIZER_VERSION))
         tmp_f = self.dir / "files.tmp"
         tmp_f.write_text(json.dumps(self.files, indent=1))
         tmp_f.replace(self.dir / "files.json")
