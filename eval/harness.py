@@ -70,6 +70,11 @@ def source_options(src):
     return [(f, by_file.get(f, src.get("pages", []))) for f in as_list(src["file"])]
 
 
+def known_scenarios():
+    """Every scenario that has a golden file, v1 first."""
+    return sorted(p.stem for p in (HERE / "golden").glob("*.json"))
+
+
 def load_golden(scenario):
     path = HERE / "golden" / f"{scenario}.json"
     return json.loads(path.read_text())
@@ -490,7 +495,7 @@ def write_report(out, meta, rows, summary, golden, retrieval_only):
     if meta.get("label"):
         L.append(f"- Label: {meta['label']}")
     L.append(f"- Result: **{summary['passed']}/{summary['judged']} questions passed**"
-             f"{'' if not summary['errors'] else f'  | {summary['errors']} errors'}\n")
+             f"{'' if not summary['errors'] else '  | ' + str(summary['errors']) + ' errors'}\n")
     L.append("## Against targets (provisional)\n")
     L.append("| Metric | This run | Target | Met |\n|---|---|---|---|")
     for name, got, tgt, ok in target_rows(summary, golden["targets"], retrieval_only):
@@ -669,7 +674,7 @@ def main():
     v.set_defaults(fn=cmd_validate)
 
     r = sub.add_parser("run", help="run the golden questions and score them")
-    r.add_argument("--scenario", required=True, choices=["construction", "insurance"])
+    r.add_argument("--scenario", required=True, choices=known_scenarios())
     r.add_argument("--adapter", default="http", choices=["http", "baseline", "oracle", "null"])
     r.add_argument("--url", default="http://localhost:8000/query")
     r.add_argument("--header", action="append", help="extra HTTP header, 'Name: value'")

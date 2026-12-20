@@ -1,0 +1,378 @@
+{
+ "scenario": "construction_v2",
+ "corpus": "corpus/construction_v2",
+ "description": "Harbor Point v2: a guide specification, a safety Q&A booklet and a rule text, laid out like real public documents.",
+ "targets": {
+  "hit_at_k": 0.75,
+  "citation_accuracy": 0.9,
+  "correct_refusal": 0.85,
+  "false_refusal_max": 0.2,
+  "median_latency_s": 4,
+  "p95_latency_s": 6
+ },
+ "questions": [
+  {
+   "id": "CV01",
+   "split": "dev",
+   "category": "dual_units",
+   "behavior": "answer",
+   "question": "What slump is required at the point of placement?",
+   "must_contain": [
+    [
+     "4 inches",
+     "4 in",
+     "100 mm"
+    ],
+    [
+     "1 inch",
+     "25 mm"
+    ]
+   ],
+   "example_answer": "Slump at placement shall be 4 inches (100 mm), plus or minus 1 inch (25 mm).",
+   "gold_sources": [
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "Value is given in imperial with a coloured metric value in parentheses. The tolerance sits in the same sentence."
+  },
+  {
+   "id": "CV02",
+   "split": "dev",
+   "category": "lettered_list",
+   "behavior": "answer",
+   "question": "What is the maximum water-cement ratio for exterior slabs?",
+   "must_contain": [
+    [
+     "0.45"
+    ]
+   ],
+   "example_answer": "The maximum water-cement ratio for exterior slabs is 0.45.",
+   "gold_sources": [
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "One lettered item in a list; interior slabs have a different ratio (0.50)."
+  },
+  {
+   "id": "CV03",
+   "split": "holdout",
+   "category": "bracketed_option",
+   "behavior": "answer",
+   "question": "What compressive strength is specified for footings?",
+   "must_contain": [
+    [
+     "3,500 psi",
+     "3500 psi",
+     "24 mpa"
+    ]
+   ],
+   "example_answer": "Footings need a compressive strength of 3,500 psi (24 MPa) at 28 days.",
+   "gold_sources": [
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "The sentence also holds a bracketed choice for slabs and columns; footings are outside the brackets."
+  },
+  {
+   "id": "CV04",
+   "split": "dev",
+   "category": "reference_table",
+   "behavior": "answer",
+   "question": "Which designation covers the test method for slump?",
+   "must_contain": [
+    [
+     "HPS-C143"
+    ]
+   ],
+   "example_answer": "HPS-C143, the test method for slump of hydraulic-cement concrete.",
+   "gold_sources": [
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      2
+     ]
+    },
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      3
+     ],
+     "optional": true
+    }
+   ],
+   "why": "Appears in a two-column reference list and again in the testing table."
+  },
+  {
+   "id": "CV05",
+   "split": "holdout",
+   "category": "table_row",
+   "behavior": "answer",
+   "question": "How often must compressive strength cylinders be cast?",
+   "must_contain": [
+    [
+     "100 cubic yards"
+    ],
+    [
+     "4 cylinders",
+     "set of 4"
+    ]
+   ],
+   "example_answer": "One set of 4 cylinders per 100 cubic yards, and at least one set each day.",
+   "gold_sources": [
+    {
+     "file": "guide_spec_03_31_00_structural_concrete.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "Frequency lives in a table row whose first column names the test."
+  },
+  {
+   "id": "CV06",
+   "split": "dev",
+   "category": "blank_placeholder_refusal",
+   "behavior": "refuse_insufficient",
+   "question": "For how many years must the Contractor keep test reports?",
+   "absent_terms": [
+    "retained for 10",
+    "retained for 5",
+    "retained for 7"
+   ],
+   "gold_sources": [],
+   "why": "The spec says [_____] years: a fill-in blank, so no number exists."
+  },
+  {
+   "id": "BK01",
+   "split": "dev",
+   "category": "qa_heading",
+   "behavior": "answer",
+   "question": "How high must the top rail of a guardrail be?",
+   "must_contain": [
+    [
+     "42 inches"
+    ],
+    [
+     "3 inches"
+    ]
+   ],
+   "example_answer": "The top rail must be 42 inches above the platform, plus or minus 3 inches.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "Answer is a bullet under a bold question heading, with a bold citation tag."
+  },
+  {
+   "id": "BK02",
+   "split": "holdout",
+   "category": "diagram_labels",
+   "behavior": "answer",
+   "question": "How high must the toeboard be?",
+   "must_contain": [
+    [
+     "toeboard"
+    ],
+    [
+     "4 inches"
+    ]
+   ],
+   "example_answer": "The toeboard must be at least 4 inches high.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      4
+     ]
+    }
+   ],
+   "why": "The height appears only as a floating label on a diagram page."
+  },
+  {
+   "id": "BK03",
+   "split": "dev",
+   "category": "directory_lookup",
+   "behavior": "answer",
+   "question": "What is the phone number of the Marlow workplace standards division?",
+   "must_contain": [
+    [
+     "010-0177"
+    ]
+   ],
+   "example_answer": "The Marlow Workplace Standards Division can be reached at (555) 010-0177.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      5
+     ]
+    }
+   ],
+   "why": "Directory row: name and number sit in different table cells."
+  },
+  {
+   "id": "BK04",
+   "split": "dev",
+   "category": "scanned_page",
+   "behavior": "answer",
+   "question": "What is the site safety lead's desk line?",
+   "must_contain": [
+    [
+     "555-0178",
+     "5550178"
+    ]
+   ],
+   "example_answer": "The site safety lead's desk line is 555-0178.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      6
+     ]
+    }
+   ],
+   "why": "Page 6 is an image with no text layer; passes only if OCR ran."
+  },
+  {
+   "id": "BK06",
+   "split": "dev",
+   "category": "list_labels",
+   "behavior": "answer",
+   "question": "What load per square foot can a medium duty platform hold?",
+   "must_contain": [
+    [
+     "50 pounds per square foot"
+    ]
+   ],
+   "example_answer": "A medium duty platform holds 50 pounds per square foot.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "Items are lettered a, b, c with the label drawn as a separate string. A chunker that splits at each label leaves orphan 'b.' fragments."
+  },
+  {
+   "id": "BK05",
+   "split": "holdout",
+   "category": "checkbox_form",
+   "behavior": "answer",
+   "question": "How far must the access ladder reach above the platform?",
+   "must_contain": [
+    [
+     "3 feet"
+    ]
+   ],
+   "example_answer": "The access ladder must reach 3 feet above the platform.",
+   "gold_sources": [
+    {
+     "file": "scaffold_safety_questions_and_answers.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "An item in a checklist whose boxes are drawn shapes, not text."
+  },
+  {
+   "id": "RL01",
+   "split": "dev",
+   "category": "run_in_label",
+   "behavior": "answer",
+   "question": "How soon must a damaged ladder be removed from the work area?",
+   "must_contain": [
+    [
+     "1 working day",
+     "one working day"
+    ]
+   ],
+   "example_answer": "A ladder with a damaged side rail, a missing rung or a loose step must be removed within 1 working day of discovery.",
+   "gold_sources": [
+    {
+     "file": "rule_ladder_and_platform_standard.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "Paragraph (f)(12) is a run-in bold italic label inside the paragraph."
+  },
+  {
+   "id": "RL02",
+   "split": "dev",
+   "category": "column_order",
+   "behavior": "answer",
+   "question": "What working load is a Type IB ladder rated for?",
+   "must_contain": [
+    [
+     "250 pounds"
+    ]
+   ],
+   "example_answer": "A Type IB ladder is rated for a working load of 250 pounds.",
+   "gold_sources": [
+    {
+     "file": "rule_ladder_and_platform_standard.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "The glossary is three narrow columns. Read line by line across columns, the Type IB entry is mixed with its neighbours."
+  },
+  {
+   "id": "RL03",
+   "split": "holdout",
+   "category": "column_order",
+   "behavior": "answer",
+   "question": "Which ladder type is not accepted for masonry or roofing crews?",
+   "must_contain": [
+    [
+     "Type II",
+     "type ii"
+    ]
+   ],
+   "example_answer": "A Type II ladder (225 pounds) is not accepted for masonry or roofing crews.",
+   "gold_sources": [
+    {
+     "file": "rule_ladder_and_platform_standard.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "The key clause is the last line of one column-entry; interleaved reading breaks it."
+  },
+  {
+   "id": "RL04",
+   "split": "holdout",
+   "category": "near_miss_refusal",
+   "behavior": "refuse_insufficient",
+   "question": "What is the penalty for an employer that does not comply with the ladder standard?",
+   "absent_terms": [
+    "civil penalty",
+    "per violation"
+   ],
+   "gold_sources": [],
+   "why": "Training and effective dates appear but no penalty text exists."
+  }
+ ]
+}

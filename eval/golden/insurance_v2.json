@@ -1,0 +1,283 @@
+{
+ "scenario": "insurance_v2",
+ "corpus": "corpus/insurance_v2",
+ "description": "Prairie Mutual v2: two editions of a two-column policy form, a commentary and a consumer handout.",
+ "targets": {
+  "hit_at_k": 0.75,
+  "citation_accuracy": 0.92,
+  "correct_refusal": 0.88,
+  "false_refusal_max": 0.2,
+  "median_latency_s": 5,
+  "p95_latency_s": 8
+ },
+ "questions": [
+  {
+   "id": "IV01",
+   "split": "dev",
+   "category": "edition_specific",
+   "behavior": "answer",
+   "question": "What is the wind and hail deductible in the 01/2025 dwelling form?",
+   "must_contain": [
+    [
+     "2,500"
+    ]
+   ],
+   "example_answer": "In the 01/2025 form the deductible is $2,500 for wind and hail losses.",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2025_edition.pdf",
+     "pages": [
+      7
+     ]
+    }
+   ],
+   "why": "The 2023 edition has one $1,000 deductible; only the 2025 form splits it."
+  },
+  {
+   "id": "IV02",
+   "split": "dev",
+   "category": "large_bold_sentence",
+   "behavior": "answer",
+   "question": "How many days do I have to send in a proof of loss?",
+   "must_contain": [
+    [
+     "60 days"
+    ],
+    [
+     "90 days"
+    ]
+   ],
+   "example_answer": "Under the 01/2025 form it is 60 days after we ask. The 01/2023 edition allowed 90 days.",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2025_edition.pdf",
+     "pages": [
+      7
+     ]
+    },
+    {
+     "file": "dwelling_form_2023_edition.pdf",
+     "pages": [
+      7
+     ]
+    }
+   ],
+   "expects_conflict": true,
+   "why": "Two editions disagree and the key sentence is set in large bold type in mid-column, so a size-based heading detector mistakes it for a heading."
+  },
+  {
+   "id": "IV03",
+   "split": "dev",
+   "category": "definition_runin",
+   "behavior": "answer",
+   "question": "After how many days is a dwelling vacant under the 2025 form?",
+   "must_contain": [
+    [
+     "45 consecutive days",
+     "45 days"
+    ]
+   ],
+   "example_answer": "A dwelling is vacant after 45 consecutive days with no one living in it (01/2025 form).",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2025_edition.pdf",
+     "pages": [
+      4
+     ]
+    },
+    {
+     "file": "form_commentary_2025_edition.pdf",
+     "pages": [
+      2
+     ],
+     "optional": true
+    }
+   ],
+   "why": "A bold run-in defined term inside a numbered list in a two-column layout. The commentary repeats the figure in a shaded box."
+  },
+  {
+   "id": "IV04",
+   "split": "holdout",
+   "category": "edition_specific",
+   "behavior": "answer",
+   "question": "What limit applies to other structures in the 01/2023 form?",
+   "must_contain": [
+    [
+     "10 percent"
+    ]
+   ],
+   "example_answer": "In the 01/2023 form the limit for other structures is 10 percent of the Coverage A limit.",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2023_edition.pdf",
+     "pages": [
+      4
+     ]
+    }
+   ],
+   "why": "The 2025 edition says 15 percent; the answer must come from the 2023 file."
+  },
+  {
+   "id": "IV05",
+   "split": "dev",
+   "category": "commentary_rationale",
+   "behavior": "answer",
+   "question": "Why did the 2025 edition shorten the proof of loss period?",
+   "must_contain": [
+    [
+     "delay"
+    ]
+   ],
+   "example_answer": "Late proofs of loss were the most common cause of delay in paying claims, so the period was cut from 90 to 60 days.",
+   "gold_sources": [
+    {
+     "file": "form_commentary_2025_edition.pdf",
+     "pages": [
+      2
+     ]
+    }
+   ],
+   "why": "Only the commentary explains reasons; the form states rules without them."
+  },
+  {
+   "id": "IV06",
+   "split": "holdout",
+   "category": "commentary_vs_form",
+   "behavior": "answer",
+   "question": "How soon must I give notice of a loss under the 2025 form?",
+   "must_contain": [
+    [
+     "14 days"
+    ]
+   ],
+   "example_answer": "You must give notice of the loss within 14 days (01/2025 form).",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2025_edition.pdf",
+     "pages": [
+      7
+     ]
+    }
+   ],
+   "why": "The commentary says 30 days in most files, which is not the rule. The form controls and the answer must cite it."
+  },
+  {
+   "id": "IV07",
+   "split": "dev",
+   "category": "x_mark_table",
+   "behavior": "answer",
+   "question": "Which plans include sewer and drain backup coverage?",
+   "must_contain": [
+    [
+     "plus"
+    ],
+    [
+     "premier"
+    ]
+   ],
+   "example_answer": "The Plus and Premier plans include sewer and drain backup coverage; Basic does not.",
+   "gold_sources": [
+    {
+     "file": "consumer_coverage_guide.pdf",
+     "pages": [
+      1
+     ]
+    }
+   ],
+   "why": "The answer is a column of X marks under plan names, so the row must stay with its header."
+  },
+  {
+   "id": "IV08",
+   "split": "holdout",
+   "category": "footnote_condition",
+   "behavior": "answer",
+   "question": "When does replacement cost coverage apply on the dwelling?",
+   "must_contain": [
+    [
+     "80 percent"
+    ]
+   ],
+   "example_answer": "Only if the home is insured to at least 80 percent of its replacement value; otherwise claims are paid at actual cash value.",
+   "gold_sources": [
+    {
+     "file": "consumer_coverage_guide.pdf",
+     "pages": [
+      1
+     ]
+    }
+   ],
+   "why": "The condition is in a footnote at the foot of the page, tied to a superscript in the table."
+  },
+  {
+   "id": "IV09",
+   "split": "dev",
+   "category": "large_type_page",
+   "behavior": "answer",
+   "question": "How much will the company repay for emergency repairs in the 2025 form?",
+   "must_contain": [
+    [
+     "3,000"
+    ]
+   ],
+   "example_answer": "Reasonable emergency repair costs are repaid up to $3,000 (01/2025 form).",
+   "gold_sources": [
+    {
+     "file": "dwelling_form_2025_edition.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "The page is set entirely in large type, so body size detection must not treat all of it as headings. The 2023 form says $2,000."
+  },
+  {
+   "id": "IV10",
+   "split": "dev",
+   "category": "scanned_page",
+   "behavior": "answer",
+   "question": "What is the Prairie Mutual customer line number?",
+   "must_contain": [
+    [
+     "555-0166",
+     "5550166"
+    ]
+   ],
+   "example_answer": "The Prairie Mutual customer line is 555-0166.",
+   "gold_sources": [
+    {
+     "file": "consumer_coverage_guide.pdf",
+     "pages": [
+      3
+     ]
+    }
+   ],
+   "why": "Page 3 of the guide is an image with no text layer; passes only if OCR ran."
+  },
+  {
+   "id": "IV11",
+   "split": "dev",
+   "category": "near_miss_refusal",
+   "behavior": "refuse_insufficient",
+   "question": "How much does the Premier plan cost each month?",
+   "absent_terms": [
+    "per month",
+    "monthly premium",
+    "a month"
+   ],
+   "gold_sources": [],
+   "why": "Plans are compared but no price appears anywhere."
+  },
+  {
+   "id": "IV12",
+   "split": "holdout",
+   "category": "near_miss_refusal",
+   "behavior": "refuse_insufficient",
+   "question": "What is the flood deductible?",
+   "absent_terms": [
+    "flood deductible"
+   ],
+   "gold_sources": [],
+   "why": "Deductibles and perils appear, but flood is never defined and has no deductible."
+  }
+ ]
+}

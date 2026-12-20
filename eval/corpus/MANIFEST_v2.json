@@ -1,0 +1,56 @@
+{
+ "construction_v2": {
+  "guide_spec_03_31_00_structural_concrete.pdf": {
+   "pages": 5,
+   "scanned_pages": []
+  },
+  "scaffold_safety_questions_and_answers.pdf": {
+   "pages": 6,
+   "scanned_pages": [
+    6
+   ]
+  },
+  "rule_ladder_and_platform_standard.pdf": {
+   "pages": 4,
+   "scanned_pages": []
+  }
+ },
+ "insurance_v2": {
+  "dwelling_form_2023_edition.pdf": {
+   "pages": 13,
+   "scanned_pages": [],
+   "no_text_pages": [
+    1,
+    2,
+    12,
+    13
+   ]
+  },
+  "dwelling_form_2025_edition.pdf": {
+   "pages": 13,
+   "scanned_pages": [],
+   "no_text_pages": [
+    1,
+    2,
+    12,
+    13
+   ]
+  },
+  "form_commentary_2025_edition.pdf": {
+   "pages": 5,
+   "scanned_pages": [],
+   "no_text_pages": [
+    1
+   ]
+  },
+  "consumer_coverage_guide.pdf": {
+   "pages": 3,
+   "scanned_pages": [
+    3
+   ],
+   "no_text_pages": [
+    3
+   ]
+  }
+ }
+}

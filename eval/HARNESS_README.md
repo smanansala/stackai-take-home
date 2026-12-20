@@ -28,6 +28,10 @@ python -m unittest test_harness    # checks the scoring itself
 
 The corpus is deterministic, so rebuilding it does not change which pages hold which facts.
 
+### Harder corpora (v2)
+
+`python generate_corpus_v2.py` adds two more scenarios, `construction_v2` and `insurance_v2`: invented PDFs whose *layouts* copy real public documents (monospaced guide specification, Q&A booklet with a checkbox page and a diagram page, rule text with a three-column appendix, a two-column policy form in two editions with pages that have no text, a commentary with alternating footers, a handout with X-mark tables and footnotes, scanned pages). Use them like the first two: `python harness.py validate --scenarios construction_v2 insurance_v2` and `python harness.py run --scenario insurance_v2 ...`. The v1 corpora and golden sets are not touched. The generator also writes `corpus/MANIFEST_v2.json` (page counts, scanned pages, and pages with no text).
+
 ## 2. Try the harness before your system exists
 
 Three built-in adapters let you check the scoring and see a floor to beat:
@@ -211,6 +215,7 @@ eval/
   harness.py           validate, run, compare
   test_harness.py      tests for the scoring
   generate_corpus.py   builds corpus/
+  generate_corpus_v2.py  builds corpus/construction_v2 and insurance_v2 (helpers in corpus_v2/)
   golden/              construction.json, insurance.json
   corpus/              generated PDFs and MANIFEST.json
   runs/                output of each run (git-ignored)
