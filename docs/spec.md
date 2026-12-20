@@ -253,6 +253,33 @@ Scenario A total: 25 questions.
 
 Scenario B total: 25 questions.
 
+## Build phases
+
+The spec's requirements are built in small phases. Each phase ends with passing tests, a harness check where one applies, updated docs and one commit (see `CLAUDE.md`). The first prototype is phases 1 to 5.
+
+| Phase | Scope | Requirements | Done when |
+| --- | --- | --- | --- |
+| 1 | Skeleton: FastAPI app, settings file, request and response models that match the harness contract | F12 (models), F15 | App starts, `/health` and `/docs` work, tests pass |
+| 2 | Extraction and chunking, no model calls | F2 | The construction and insurance corpora chunk cleanly; chunking tests pass |
+| 3 | BM25 index on disk, `/ingest`, keyword-only `/query` with `retrieval_only` | F1, F14, part of F5 | Harness `--retrieval-only` run beats the `baseline` adapter on hit@1 |
+| 4 | Embeddings (batched, cached), cosine search, reciprocal rank fusion | F5 | Harness compares keywords, embeddings and hybrid |
+| 5 | Generation with numbered sources and citations; full `/query` response | F8, F12 | First end-to-end harness report on the dev split |
+| 6+ | Intent and rewrite (F3, F4), dedupe and rerank (F6), refusal threshold (F7), OCR, policy (F11), evidence check (F10), templates (F9), logging and conflicts (F16, F17), chat UI (F13) | | Later, in the order of the risks table |
+
+### Phases 1 and 2: implementation notes
+
+**Settings.** One JSON file, loaded by `app/settings.py` from the path in `RAG_SETTINGS` or from defaults. Phase 1 holds chunk size, cap and overlap, characters per token, OCR thresholds, the header and footer and heading and paragraph heuristics, and the three model names. Later phases add their own settings with the code that uses them.
+
+**Reading a page.** Text lines come from PyMuPDF with font size and bold flag. Tables come from PyMuPDF's table finder; lines inside a table box are not read twice. A line is a header or footer when its text, with digits replaced, sits in the top or bottom margin of at least half the pages (and at least two). Body size is the most common font size by character count.
+
+**Headings.** A line is a heading when its size is at least 1.1 times the body size, or it is entirely bold and short. Heading levels come from ranking the distinct heading sizes, largest first; bold body-size lines rank last. Consecutive heading lines of one size join into one heading.
+
+**Paragraphs.** A new paragraph starts when the vertical gap between line tops is more than 1.5 times the font size. A paragraph that ends a page without closing punctuation, followed by a page that starts with a lowercase letter, is joined across the break. Line breaks inside a paragraph are joined with a space; a hyphen at a line end is removed only when neither word has a digit.
+
+**Pages with no text.** A page with fewer than `ocr_min_chars` characters after cleanup is marked as needing OCR. Until OCR is built (phase 6+), the ingestion response reports these pages as unreadable.
+
+**Chunks.** Sections run from one heading to the next and are packed separately, so a chunk never crosses a heading. Paragraphs are packed up to the target size. When the next paragraph would pass the target, the chunk is closed and the next one starts with the last whole sentences of the closed chunk, up to the overlap size, unless that would push it past the cap. A paragraph over the cap is split at sentence ends; a single sentence over the cap is split at word boundaries as a last resort. A chunk's page range covers its own text, not the overlap. A table is one chunk when it fits under the cap; otherwise it is split into row groups that each repeat the header row. A short paragraph that starts with "Table" directly before or after a table is kept with it as its caption. Every chunk carries a context prefix (document title and heading path) used for both indexes.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.
