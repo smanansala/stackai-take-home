@@ -18,6 +18,9 @@ class FileStatus(BaseModel):
 
 class IngestResponse(BaseModel):
     files: list[FileStatus]
+    embedded_chunks: int = 0
+    total_chunks: int = 0
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ChatTurn(BaseModel):
@@ -65,3 +68,4 @@ class QueryResponse(BaseModel):
     retrieved: list[RetrievedChunk] = Field(default_factory=list)
     latency_ms: float = 0.0
     usage: Usage = Field(default_factory=Usage)
+    notes: list[str] = Field(default_factory=list)

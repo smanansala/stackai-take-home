@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -34,6 +35,17 @@ class Settings(BaseModel):
     bm25_k1: float = Field(1.5, gt=0)
     bm25_b: float = Field(0.75, ge=0, le=1)
     retrieval_top_k: int = Field(8, gt=0)
+
+    # Retrieval and fusion (D16, D17, D18)
+    retrieval_mode: Literal["keywords", "embeddings", "hybrid"] = "hybrid"
+    candidate_pool: int = Field(30, gt=0)
+    rrf_k: int = Field(60, gt=0)
+
+    # Mistral API (D5)
+    mistral_base_url: str = "https://api.mistral.ai/v1"
+    mistral_timeout_s: float = Field(60.0, gt=0)
+    mistral_max_retries: int = Field(4, ge=0)
+    embed_batch_size: int = Field(16, gt=0)
 
     # OCR (D10): a page below ocr_min_chars has no text layer
     ocr_min_chars: int = Field(20, ge=0)

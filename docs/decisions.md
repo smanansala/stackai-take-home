@@ -260,6 +260,7 @@ Numbers are never reused or renumbered.
 - **Why:** Embeddings find paraphrases but blur exact codes and numbers. Keyword search finds exact terms such as form numbers, clause numbers and amounts. The brief also asks how the two are combined.
 - **Rejected:** Embeddings only (misses exact terms). Keywords only (misses paraphrases).
 - **Cost:** More code and a second index. To be justified by running the test set three ways: keywords only, embeddings only and hybrid.
+- **Tested (2026-12-20):** `retrieval_mode` is a setting (`keywords`, `embeddings`, `hybrid`). With a fake embedder that knows one synonym group, `tests/test_retrieval.py` shows keyword search returns nothing for "car" while hybrid finds the "automobile" passage. This proves the plumbing, not the quality of Mistral embeddings: that waits for `tools/smoke_real.py` and a real-key harness run.
 
 ### D17. Merge with reciprocal rank fusion, k=60
 - **Status:** Proposed
@@ -267,12 +268,14 @@ Numbers are never reused or renumbered.
 - **Why:** BM25 and cosine scores are on different scales and cannot be compared directly. Rank fusion uses only ranks, needs no tuning data and rewards chunks that both searches like.
 - **Rejected:** A weighted sum of normalized scores (needs normalization and a weight to tune). Interleaving results (ignores agreement).
 - **Cost:** Ignores how strong a match is, counts both lists equally and can put the right chunks in the wrong order. For that reason the refusal threshold uses the raw embedding similarity, not the fused score. Compare against a weighted sum on the test set.
+- **Tested (2026-12-20):** `app/fusion.py` `rrf` checked by hand calculation; a deliberately broken formula fails 7 tests. The weighted-sum comparison is not done.
 
 ### D18. Rerank: deduplicate first, add a model rerank later
 - **Status:** Proposed
 - **Decision:** The first version removes duplicates and near-duplicates (such as an older version of the same text) and keeps the top 5 by fused rank. A language-model rerank is the planned upgrade.
 - **Why:** A cross-encoder reranker needs an extra model or library. A simple step gets most of the value first.
 - **Cost:** Weaker ordering until the upgrade.
+- **History (2026-12-20):** Narrowed to dropping only exact repeats of the same text within one file (whitespace ignored). Near-duplicates are kept on purpose: two editions of a form often differ by a single number, and dropping one would hide the answer. The same text in two different files is also kept. Tested in `test_exact_repeats_in_one_file_are_dropped_but_other_files_and_near_copies_stay`. The "top 5" is now `retrieval_top_k` (8).
 
 ### D19. Intent check and query rewrite use a small model
 - **Status:** Proposed
@@ -326,6 +329,21 @@ Numbers are never reused or renumbered.
 - **Decision:** About 25 questions per scenario against synthetic documents with planted facts, so the right answers are known. Then ingest 2 to 3 unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
 - **Why:** The brief provides no documents. Planted facts give exact ground truth.
 - **Cost:** Two test sets to build. Targets are proposals to agree on before building and then fix.
+
+### D36. Embeddings are cached by chunk hash and stored next to the index
+- **Status:** Accepted (against a fake client; real API unverified)
+- **Decision:** Each chunk's vector is keyed by the SHA-1 of its embed text (context prefix plus text). Vectors are stored in `embeddings.npz` under the data folder, unit length, so cosine similarity is a dot product. A re-ingest embeds only chunks whose text is new, and vectors for chunks that no longer exist are dropped when saved.
+- **Why:** Embedding is the slow, paid step. Editing one file should not re-embed all of them, and a restart should not call the API.
+- **Rejected:** Keying by file and chunk number (breaks when chunking shifts). A vector database (not allowed).
+- **Cost:** Changing the context-prefix format re-embeds everything, which is correct.
+- **Tested (2026-12-20):** reuse without new calls, partial re-embed after a file change, survival across restart, and progress kept after a mid-way failure (`tests/test_retrieval.py`).
+
+### D37. Embedding failure never breaks search
+- **Status:** Accepted (against a fake client)
+- **Decision:** With no API key, a failed embedding call, or chunks not yet embedded, search falls back to keywords and says so in `notes` on the response. `/ingest` returns `embedded_chunks`, `total_chunks` and `warnings`. The Mistral client retries 408, 409, 425, 429 and 5xx with exponential backoff and honors `retry-after`; it does not retry 401.
+- **Why:** The service should degrade, not fail, and the caller should be told when it has.
+- **Cost:** Quality silently drops to keyword level unless `notes` is read; the chat UI will show the note.
+- **Tested (2026-12-20):** `tests/test_fusion_client.py` and `tests/test_retrieval.py` with a fake and a scripted transport.
 
 ---
 
