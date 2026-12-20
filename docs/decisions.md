@@ -163,7 +163,7 @@ Numbers are never reused or renumbered.
 - **Tested:** 2026-12-19, phase 2. On the synthetic corpora the footer is removed from every page, heading levels and heading paths come out as expected on the files read by eye, and the pages found to have no text match the corpus manifest's scanned pages exactly. Real PDFs are messier and have not been tried; run a few before relying on this.
 - **History:**
   - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
-  - 2026-12-20: phase 2b refined it with D27 to D32 (columns, decoration lines, tiny chunks, per-page body size, sentences, alternating footers) after the generated v2 corpora, which copy real document layouts, exposed the failures. Still not confirmed on real files: running headers that sit inside the page body (seen in a real safety booklet, not reproduced), list labels and single-word justified runs split into their own lines (seen in a real policy form, not reproduced).
+  - 2026-12-20: phase 2b refined it with D27 to D32 (columns, decoration lines, tiny chunks, per-page body size, sentences, alternating footers) after the generated v2 corpora, which copy real document layouts, exposed the failures. Running headers of one section are handled by D43. Short chunks on the real safety booklet (80 of 291 under 30 tokens) were read on 2026-12-20: most are complete short answers or directory entries alone under their own heading, so merging them would cross headings (D11) and no change was made. Still not confirmed on real files: list labels and single-word justified runs split into their own lines (seen in a real policy form, not reproduced).
 
 ### D27. Read multi-column pages column by column
 - **Status:** Accepted
@@ -257,6 +257,16 @@ Numbers are never reused or renumbered.
 - **History:**
   - 2026-12-20: proposed.
   - 2026-12-20: built and accepted (phase 3).
+
+---
+
+### D43. Remove headers and footers that run through one section only
+- **Status:** Decided (the rule). Proposed (the value 3).
+- **Decision:** Extends the repeated-line rule (D26, D32). A top or bottom margin line whose words (numbers ignored) appear on `section_repeat_min_pages` (3) or more pages at most one page apart is dropped. A copy set clearly larger than usual is the section's title on its first page and is kept. Lines with fewer than three letters are never dropped this way.
+- **Why:** A section footer never reaches half of a long file, so the half-file rule missed it, and it became chunks holding only the header text.
+- **Rejected:** Lowering `repeat_line_ratio` (no value fits both a 5-page section in a 73-page file and body lines that recur). Dropping every copy (removes the section's own heading).
+- **Cost:** A sentence that really does recur at the edge of three neighbouring pages, in the same size, would be lost.
+- **Tested (2026-12-20):** unit tests; a real 73-page public OSHA booklet, read locally and not added to the repo: 294 to 291 chunks and no header-only chunks left; keyword retrieval on the four sets unchanged.
 
 ---
 

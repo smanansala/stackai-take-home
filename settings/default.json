@@ -6,6 +6,7 @@
   "chunk_min_tokens": 10,
   "margin_ratio": 0.08,
   "repeat_line_ratio": 0.5,
+  "section_repeat_min_pages": 3,
   "heading_size_ratio": 1.1,
   "heading_max_chars": 150,
   "bold_heading_max_chars": 80,

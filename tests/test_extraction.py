@@ -300,3 +300,34 @@ def test_a_full_width_line_splits_the_page_into_stretches():
     rows += [[(72, f"lower left {i} has several plain words in it"), (320, f"lower right {i} has several plain words in it")] for i in range(6)]
     text = " ".join(i.text for i in extract_pdf(columns_pdf(rows), "t.pdf", SETTINGS).items)
     assert text.index("upper right 5") < text.index("A full width line") < text.index("lower left 0")
+
+
+# ------------------------------------------------------------ running lines of one section (D43)
+
+
+def sectioned_pdf():
+    """Ten pages. Pages 2 to 5 are one section: a large title on its first page, a small running footer after it."""
+    pages = []
+    for n in range(1, 11):
+        lines = body([f"Body text of page {n} says something different here."], 300)
+        if n == 2:
+            lines.append(("Scaffold Requirements", 14, True, 40))
+        if n in (3, 4, 5):
+            lines.append(("Scaffold Requirements", 9, False, 800))
+        if n in (8, 9):
+            lines.append(("Only Two Pages", 9, False, 800))
+        pages.append(lines)
+    return make_pdf(pages)
+
+
+def test_a_footer_that_runs_through_one_section_is_removed_and_its_title_stays():
+    doc = extract_pdf(sectioned_pdf(), "s.pdf", SETTINGS)
+    hits = [(i.page, i.kind) for i in doc.items if "Scaffold Requirements" in i.text]
+    assert hits == [(2, "heading")]
+
+
+def test_a_line_on_only_two_pages_is_kept_and_the_rule_can_be_turned_off():
+    doc = extract_pdf(sectioned_pdf(), "s.pdf", SETTINGS)
+    assert any("Only Two Pages" in i.text for i in doc.items)
+    off = extract_pdf(sectioned_pdf(), "s.pdf", Settings(section_repeat_min_pages=0))
+    assert sum("Scaffold Requirements" in i.text for i in off.items) > 1

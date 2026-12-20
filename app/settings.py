@@ -21,6 +21,7 @@ class Settings(BaseModel):
     # Page reading: headers, footers, headings, paragraphs
     margin_ratio: float = Field(0.08, gt=0, lt=0.5)
     repeat_line_ratio: float = Field(0.5, gt=0, le=1)
+    section_repeat_min_pages: int = Field(3, ge=0)  # D43; 0 turns it off
     heading_size_ratio: float = Field(1.1, gt=1)
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)
