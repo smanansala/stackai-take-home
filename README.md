@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: design stage.** This README describes the system as designed. Parts marked *(planned)* are not built yet. Update the "Running it" section once the code is in the repo.
+> **Status: early build.** Phases 1 and 2 of the plan in [docs/spec.md](docs/spec.md) work and are tested: the app skeleton, settings, request and response models, PDF reading and chunking. Ingestion, search, answering and the UI are *(planned)*, and `/ingest` and `/query` answer "not implemented" until phase 3.
 
 ## What it does
 
@@ -175,14 +175,23 @@ Interactive API docs are served by FastAPI at `/docs`.
 
 ## Running it
 
-Planned interface; confirm against the code once it lands.
+What works today:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+pytest                                   # 100+ tests, about 3 seconds
+uvicorn app.main:app --reload            # then open http://localhost:8000/docs
+python -m tools.inspect_chunks eval/corpus/construction/rfi_log.pdf   # print the chunks of a PDF
+```
+
+Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them.
+
+Planned, once ingestion and answering are built:
+
+```bash
 # OCR needs the Tesseract program: brew install tesseract  (macOS)  or  apt install tesseract-ocr  (Linux)
 export MISTRAL_API_KEY="your-key"   # never commit the key
-uvicorn app.main:app --reload
 ```
 
 The chat UI is a single page served by the same app, with an upload panel and clickable citations *(planned)*. Open `http://localhost:8000`.

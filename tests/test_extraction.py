@@ -1,0 +1,179 @@
+import json
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from app.chunking import chunk_document
+from app.extraction import ExtractionError, extract_pdf, join_lines, starts_new_paragraph, Line
+from app.settings import Settings
+
+ROOT = Path(__file__).resolve().parent.parent
+CORPUS = ROOT / "eval" / "corpus"
+SETTINGS = Settings()
+
+
+def make_pdf(pages):
+    """pages: a list of pages; a page is a list of (text, size, bold, y). Adds a footer to each page."""
+    pdf = pymupdf.open()
+    for n, lines in enumerate(pages, start=1):
+        page = pdf.new_page()
+        for text, size, bold, y in lines:
+            page.insert_text((72, y), text, fontsize=size, fontname="hebo" if bold else "helv")
+        page.insert_text((72, 825), f"Test Doc | page {n}", fontsize=8, fontname="helv")
+    data = pdf.tobytes()
+    pdf.close()
+    return data
+
+
+def body(lines_text, y0=150, size=10):
+    return [(t, size, False, y0 + i * 14) for i, t in enumerate(lines_text)]
+
+
+# ---------------------------------------------------------------- small helpers
+
+
+def test_join_lines_removes_a_line_end_hyphen_from_a_word():
+    assert join_lines("the install-", "ation guide") == "the installation guide"
+
+
+def test_join_lines_keeps_hyphens_next_to_digits():
+    assert join_lines("see part A-", "12 for more") == "see part A- 12 for more"
+    assert join_lines("code 30-", "40 applies") == "code 30- 40 applies"
+    assert join_lines("part-", "B applies") == "part- B applies"
+
+
+def test_join_lines_normal_lines_get_a_space():
+    assert join_lines("one", "two") == "one two"
+
+
+def test_paragraph_break_depends_on_the_vertical_gap():
+    a, b, c = Line("a", 10, False, 100, 1), Line("b", 10, False, 114, 1), Line("c", 10, False, 140, 1)
+    assert not starts_new_paragraph(a, b, SETTINGS)
+    assert starts_new_paragraph(b, c, SETTINGS)
+    assert starts_new_paragraph(c, a, SETTINGS)  # moving up the page means a new column or block
+
+
+# ------------------------------------------------------------ generated PDFs
+
+
+def test_headings_levels_and_paragraphs():
+    page = [("Big Title", 18, True, 80), ("Part One", 13, True, 120)]
+    page += body(["First line of clause one", "continues here.", ], 150)
+    page += body(["Clause two starts after a gap."], 190)
+    doc = extract_pdf(make_pdf([page, body(["More on page two."], 100)]), "t.pdf", SETTINGS)
+    kinds = [(i.kind, i.level, i.text) for i in doc.items]
+    assert kinds[:4] == [
+        ("heading", 1, "Big Title"),
+        ("heading", 2, "Part One"),
+        ("paragraph", 0, "First line of clause one continues here."),
+        ("paragraph", 0, "Clause two starts after a gap."),
+    ]
+    assert doc.title == "Big Title"
+
+
+def test_repeating_footers_are_removed_but_body_text_is_kept():
+    pages = [body([f"Real content for page {n}."], 100) for n in (1, 2, 3)]
+    doc = extract_pdf(make_pdf(pages), "t.pdf", SETTINGS)
+    texts = [i.text for i in doc.items]
+    assert texts == [f"Real content for page {n}." for n in (1, 2, 3)]
+
+
+def test_a_one_page_file_keeps_its_footer_because_nothing_repeats():
+    text = ["This single page has enough ordinary body text that it stays the most common font size."]
+    doc = extract_pdf(make_pdf([body(text, 100)]), "t.pdf", SETTINGS)
+    assert any("Test Doc" in i.text for i in doc.items)
+
+
+def test_paragraph_continues_across_a_page_break():
+    p1 = body(["The contractor shall submit the drawings before the"], 680)
+    p2 = body(["work begins. Then the review starts."], 80)
+    doc = extract_pdf(make_pdf([p1, p2]), "t.pdf", SETTINGS)
+    assert len(doc.items) == 1
+    item = doc.items[0]
+    assert (item.page, item.page_end) == (1, 2)
+    assert item.text == "The contractor shall submit the drawings before the work begins. Then the review starts."
+
+
+def test_paragraph_ending_with_a_period_is_not_joined_to_the_next_page():
+    doc = extract_pdf(make_pdf([body(["Ends here."], 680), body(["starts lowercase."], 80)]), "t.pdf", SETTINGS)
+    assert len(doc.items) == 2
+
+
+def test_a_page_with_no_text_needs_ocr_and_the_others_do_not():
+    pages = [body(["Plenty of text on this page for sure."], 100), [], body(["Text again on page three."], 100)]
+    doc = extract_pdf(make_pdf(pages), "t.pdf", SETTINGS)
+    assert [p.needs_ocr for p in doc.pages] == [False, True, False]
+    assert [p.ocr for p in doc.pages] == [False, False, False]
+
+
+def test_title_falls_back_to_the_file_name():
+    doc = extract_pdf(make_pdf([body(["Just ordinary body text that is long enough to set the body size."], 100)]), "my_policy_form.pdf", SETTINGS)
+    assert doc.title == "my policy form"
+
+
+def test_bytes_and_paths_give_the_same_result(tmp_path):
+    data = make_pdf([body(["Same text either way."], 100)])
+    f = tmp_path / "x.pdf"
+    f.write_bytes(data)
+    assert [i.text for i in extract_pdf(f, "x.pdf", SETTINGS).items] == [i.text for i in extract_pdf(data, "x.pdf", SETTINGS).items]
+
+
+def test_a_file_that_is_not_a_pdf_raises_a_clear_error():
+    with pytest.raises(ExtractionError):
+        extract_pdf(b"this is not a pdf", "bad.pdf", SETTINGS)
+
+
+# ------------------------------------------------------ the synthetic corpora
+
+
+def corpus_files():
+    return sorted(CORPUS.glob("*/*.pdf"))
+
+
+def test_the_corpus_is_present():
+    manifest = json.loads((CORPUS / "MANIFEST.json").read_text())
+    assert len(corpus_files()) == sum(len(files) for files in manifest.values()) > 0
+
+
+@pytest.mark.parametrize("path", corpus_files(), ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_corpus_file_chunks_within_the_rules(path):
+    doc = extract_pdf(path, path.name, SETTINGS)
+    chunks = chunk_document(doc, SETTINGS)
+    assert chunks, "every file has some text"
+    for c in chunks:
+        assert 1 <= c.page_start <= c.page_end <= len(doc.pages)
+        assert c.text.strip() and c.context.startswith(doc.title)
+        assert len(c.text) / SETTINGS.chars_per_token <= SETTINGS.chunk_cap_tokens + 1
+
+
+def test_pages_without_text_match_the_manifest_scanned_pages():
+    manifest = json.loads((CORPUS / "MANIFEST.json").read_text())
+    for scenario, files in manifest.items():
+        for name, info in files.items():
+            doc = extract_pdf(CORPUS / scenario / name, name, SETTINGS)
+            assert len(doc.pages) == info["pages"], name
+            assert [p.number for p in doc.pages if p.needs_ocr] == info["scanned_pages"], name
+
+
+def test_the_slab_table_is_one_chunk_with_its_header_and_caption():
+    path = CORPUS / "construction" / "03_30_00_cast_in_place_concrete.pdf"
+    chunks = chunk_document(extract_pdf(path, path.name, SETTINGS), SETTINGS)
+    tables = [c for c in chunks if c.kind == "table"]
+    assert len(tables) == 1 and tables[0].page_start == 3
+    lines = tables[0].text.splitlines()
+    assert lines[0].startswith("Table 3-A")
+    assert lines[1] == "Level | Bar size | Spacing (inches on center) | Clear cover (inches)"
+    assert "Level 3 | #5 | 12 | 1.5" in lines
+
+
+def test_footers_do_not_leak_into_corpus_chunks():
+    path = CORPUS / "construction" / "site_safety_manual.pdf"
+    chunks = chunk_document(extract_pdf(path, path.name, SETTINGS), SETTINGS)
+    assert not any("Synthetic test document" in c.text for c in chunks)
+
+
+def test_a_code_with_a_hyphen_and_digits_survives_extraction():
+    path = CORPUS / "construction" / "rfi_log.pdf"
+    text = " ".join(c.text for c in chunk_document(extract_pdf(path, path.name, SETTINGS), SETTINGS))
+    assert "RFI-019" in text and "S-102" in text

@@ -116,12 +116,17 @@ Numbers are never reused or renumbered.
 - **Why:** Keeps a clause or section together, so each chunk holds one complete idea. That improves matching and gives citations that point to meaningful passages.
 - **Rejected:** Fixed-size windows (cut sentences and clauses in half).
 - **Cost:** Depends on heading detection, which is a heuristic. The fallback covers misses. Size and overlap are starting points to test (250, 500 and 800 tokens).
+- **Tested:** 2026-12-19, phase 2, structure only (no retrieval yet). On both synthetic corpora (45 PDFs, 214 chunks) no chunk passes the 600-token cap and every chunk has a valid page range. Median chunk is 44 tokens and the largest 482, because these documents have a heading every few clauses and chunks never cross a heading. The 250, 500 and 800 comparison will show little difference on this corpus until it has long sections; plan to add a few real PDFs with long sections before drawing a conclusion. Status stays Proposed until retrieval is measured.
+- **History:**
+  - 2026-12-19: first version of this decision.
+  - 2026-12-19: implemented in `app/chunking.py`. Added: a chunk's page range covers its own text, not the overlap; a single sentence over the cap is split at word boundaries as a last resort. Evidence: `tests/test_chunking.py`.
 
 ### D12. Tables are kept whole, with the header repeated
 - **Status:** Proposed
 - **Decision:** Each table is its own chunk written as text. A long table splits into row groups, each repeating the header row.
 - **Why:** A value without its column name is misleading, such as a deductible with no label.
 - **Cost:** Repeated headers add tokens, and table detection can miss borderless tables.
+- **Tested:** 2026-12-19, phase 2. All 7 table pages in the corpora are found by PyMuPDF's table finder and kept as single chunks with the header row and the caption. Borderless tables are not in the corpus, so that case is untested.
 
 ### D13. Chunks carry a context prefix
 - **Status:** Proposed
@@ -133,12 +138,23 @@ Numbers are never reused or renumbered.
 - **Status:** Proposed
 - **Decision:** Chunks may cross page breaks. Each stores a start and end page, and citations show the range.
 - **Why:** Splitting at page breaks would cut clauses and tables in half.
+- **Tested:** 2026-12-19, phase 2. A paragraph that runs across a page break is joined when the first part has no closing punctuation and the next page starts in lowercase; the chunk then shows both pages. Overlap text from an earlier page does not widen a chunk's page range. Evidence: `tests/test_extraction.py`, `tests/test_chunking.py`.
 
 ### D15. Token counts are estimated at about 4 characters per token
 - **Status:** Proposed
 - **Decision:** Estimate instead of using a tokenizer library.
 - **Why:** Avoids another dependency, and the size cap has enough headroom to absorb the error.
 - **Cost:** Chunk sizes are approximate, and codes and numbers split into more tokens than the estimate suggests.
+
+### D26. Reading a page: headers and footers, headings and paragraphs from layout
+- **Status:** Proposed
+- **Decision:** Work from what PyMuPDF reports per line (text, font size, bold, vertical position) and PyMuPDF's table finder. A margin line whose text, with digits replaced, repeats on at least half the pages (and at least two) is a header or footer and is dropped. A line at least 1.1 times the body font size is a heading; the level comes from ranking the distinct heading sizes. A short line that is entirely bold at body size is the lowest-level heading. A new paragraph starts when the gap between line tops is over 1.5 times the font size. All of these thresholds are settings.
+- **Why:** Needs no model call, runs in about a second for 45 files, and works from layout alone, so nothing is specific to a document type (D1).
+- **Rejected:** Matching numbered clause patterns such as "3.4.1" to find headings (ties the code to documents that number clauses). A model call per page to find structure (slow, costly, and adds nondeterminism at ingestion).
+- **Cost:** A heuristic. It cannot tell a section heading from a numbered clause that is set in a larger font, and a one-page file keeps its footer because nothing repeats. Multi-column pages rely on the order PyMuPDF reports. Headings of one size are siblings, so "3.3 Hot Work" sits beside "3. Fall Protection" instead of under it. The sentence-window fallback in D11 covers files where no headings are found.
+- **Tested:** 2026-12-19, phase 2. On the synthetic corpora the footer is removed from every page, heading levels and heading paths come out as expected on the files read by eye, and the pages found to have no text match the corpus manifest's scanned pages exactly. Real PDFs are messier and have not been tried; run a few before relying on this.
+- **History:**
+  - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
 
 ---
 
