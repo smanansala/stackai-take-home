@@ -239,3 +239,41 @@ def test_settings_change_the_chunk_size():
     small = chunk_document(doc([para(text)]), Settings(chunk_target_tokens=100, chunk_cap_tokens=120, chunk_overlap_tokens=10))
     large = chunk_document(doc([para(text)]), Settings(chunk_target_tokens=300, chunk_cap_tokens=360, chunk_overlap_tokens=10))
     assert len(small) > len(large)
+
+
+# ---------------------------------------------------------------- D29: tiny chunks join a neighbour in the section
+def make_chunk(i, text, path=("Part",), page=1, kind="text"):
+    from app.chunking import Chunk
+    return Chunk("t.pdf", i, text, "Test Doc > " + " > ".join(path), page, page, list(path), kind, False, "2026-01-01")
+
+
+def test_a_tiny_chunk_is_merged_into_the_previous_chunk_of_its_section():
+    from app.chunking import merge_small_chunks
+    big = sentences(8)
+    out = merge_small_chunks([make_chunk(0, big), make_chunk(1, "b."), make_chunk(2, big, ("Other",))], SMALL_MIN)
+    assert [c.text for c in out] == [big + "\nb.", big]
+    assert [c.chunk_index for c in out] == [0, 1]
+
+
+def test_a_tiny_first_chunk_joins_the_next_chunk_and_widens_the_page_range():
+    from app.chunking import merge_small_chunks
+    big = sentences(8)
+    out = merge_small_chunks([make_chunk(0, "12.", page=1), make_chunk(1, big, page=2)], SMALL_MIN)
+    assert len(out) == 1 and out[0].text == "12.\n" + big
+    assert (out[0].page_start, out[0].page_end) == (1, 2)
+
+
+def test_a_tiny_chunk_alone_in_its_section_is_kept():
+    from app.chunking import merge_small_chunks
+    big = sentences(8)
+    chunks = [make_chunk(0, "07/25", ("Cover",)), make_chunk(1, big, ("Contents",))]
+    assert [c.text for c in merge_small_chunks(chunks, SMALL_MIN)] == ["07/25", big]
+
+
+def test_a_tiny_chunk_never_merges_into_a_table():
+    from app.chunking import merge_small_chunks
+    chunks = [make_chunk(0, "Note.", ("Part",)), make_chunk(1, "A | B\n1 | 2", ("Part",), kind="table")]
+    assert [c.kind for c in merge_small_chunks(chunks, SMALL_MIN)] == ["text", "table"]
+
+
+SMALL_MIN = Settings(chunk_target_tokens=50, chunk_cap_tokens=60, chunk_overlap_tokens=12, chunk_min_tokens=10)

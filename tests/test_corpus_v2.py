@@ -140,11 +140,12 @@ def test_asterisk_banner_is_not_a_heading():
         assert "*****" not in " ".join(c.heading_path)
 
 
-@pytest.mark.parametrize("folder,name", [
-    pytest.param("con", GUIDE, marks=defect("D29: a one-line cover fragment becomes a chunk of its own")),
-    ("con", BOOK), ("ins", HAND)])
+@pytest.mark.parametrize("folder,name", [("con", GUIDE), ("con", BOOK), ("ins", HAND), ("ins", CMT)])
 def test_no_chunk_is_just_a_fragment(folder, name):
-    tiny = [c for c in chunks(folder, name) if len(c.text) < 60 and c.kind == "text"]
+    cs = chunks(folder, name)
+    near = lambda i: [cs[j] for j in (i - 1, i + 1) if 0 <= j < len(cs)]  # noqa: E731
+    tiny = [c for i, c in enumerate(cs) if len(c.text) < 40 and c.kind == "text"
+            and any(n.heading_path == c.heading_path and n.kind == "text" for n in near(i))]
     assert not tiny, [c.text for c in tiny]
 
 

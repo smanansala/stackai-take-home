@@ -15,6 +15,7 @@ class Settings(BaseModel):
     chunk_cap_tokens: int = Field(600, gt=0)
     chunk_overlap_tokens: int = Field(60, ge=0)
     chars_per_token: float = Field(4.0, gt=0)
+    chunk_min_tokens: int = Field(10, ge=0)
 
     # Page reading: headers, footers, headings, paragraphs
     margin_ratio: float = Field(0.08, gt=0, lt=0.5)

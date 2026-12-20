@@ -3,6 +3,7 @@
   "chunk_cap_tokens": 600,
   "chunk_overlap_tokens": 60,
   "chars_per_token": 4.0,
+  "chunk_min_tokens": 10,
   "margin_ratio": 0.08,
   "repeat_line_ratio": 0.5,
   "heading_size_ratio": 1.1,

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from .extraction import Document, Item
@@ -207,6 +207,36 @@ def is_caption(item: Item | None, settings: Settings) -> bool:
 # ------------------------------------------------------------------ the chunker
 
 
+def merge_small_chunks(chunks: list[Chunk], settings: Settings) -> list[Chunk]:
+    """Merge a text chunk under `chunk_min_tokens` into a neighbour in the same section (D29): the previous chunk,
+    else the next one. The page range widens to cover both. A chunk never crosses a
+    heading (D11), so a tiny chunk that is alone in its section stays."""
+    out: list[Chunk] = []
+    carry: Chunk | None = None  # a tiny chunk waiting to join the next chunk
+    for c in chunks:
+        if carry is not None and not (
+            c.kind == "text" and carry.heading_path == c.heading_path
+        ):
+            out.append(carry)
+            carry = None
+        if carry is not None:
+            c = replace(c, text=carry.text + "\n" + c.text, page_start=min(c.page_start, carry.page_start),
+                        ocr=c.ocr or carry.ocr)
+            carry = None
+        if c.kind == "text" and estimate_tokens(c.text, settings) < settings.chunk_min_tokens:
+            prev = out[-1] if out else None
+            if prev is not None and prev.kind == "text" and prev.heading_path == c.heading_path:
+                out[-1] = replace(prev, text=prev.text + "\n" + c.text, page_end=max(prev.page_end, c.page_end),
+                                  ocr=prev.ocr or c.ocr)
+            else:
+                carry = c
+            continue
+        out.append(c)
+    if carry is not None:
+        out.append(carry)  # nothing follows: keep it rather than lose it
+    return [replace(c, chunk_index=i) for i, c in enumerate(out)]
+
+
 def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = None) -> list[Chunk]:
     stamp = ingested_at or date.today().isoformat()
     ocr_pages = {p.number for p in doc.pages if p.ocr}
@@ -259,4 +289,4 @@ def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = 
                     text = f"{caption.text}\n{text}"
                 add(text, "table", section, item.page, item.page_end)
         flush_run()
-    return chunks
+    return merge_small_chunks(chunks, settings)

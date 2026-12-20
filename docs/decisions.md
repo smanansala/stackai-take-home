@@ -176,12 +176,14 @@ Numbers are never reused or renumbered.
   - 2026-12-20: built in `read_lines` and accepted on the generated corpora.
 
 ### D29. Merge very small chunks into a neighbour
-- **Status:** Proposed
-- **Decision:** A text chunk under `chunk_min_tokens` is merged into the previous chunk on the same page, or if there is none into the next chunk, and the page range widens to cover both.
+- **Status:** Accepted
+- **Decision:** A text chunk under `chunk_min_tokens` is merged into the previous text chunk of the same section, or if there is none into the next text chunk of the same section, and the page range widens to cover both. A chunk never crosses a heading (D11), so a tiny chunk that is alone in its section is kept.
 - **Why:** A one-line cover fragment such as an edition date became a chunk of its own; such chunks retrieve badly and cost an embedding call each (test `test_no_chunk_is_just_a_fragment`).
 - **Cost:** A tiny fact next to an unrelated one shares a chunk; the chunk's context prefix comes from the larger neighbour.
+- **Tested:** 2026-12-20. Unit tests: a fragment joins the previous chunk and the indexes stay in order; a fragment alone in its section (an edition date on a cover) is kept. On the generated corpora no chunk under 40 characters sits next to a chunk of its own section. Reading a real file, the list-label fragments that motivated this were not reproduced by the generated files, so the fix is checked against the rule, not against that file.
 - **History:**
   - 2026-12-20: proposed.
+  - 2026-12-20: built (`merge_small_chunks`, setting `chunk_min_tokens`) and accepted on the generated corpora.
 
 ### D30. Body size is found per page
 - **Status:** Accepted
