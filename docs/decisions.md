@@ -100,11 +100,14 @@ Numbers are never reused or renumbered.
 - **Cost:** AGPL means that distributing the code or running it as a network service requires offering the source under a compatible license. A public repo for the take-home meets that. It would matter if the project became closed-source and hosted.
 
 ### D10. OCR only on pages with no text, using Tesseract
-- **Status:** Decided (the idea). Proposed (the engine and thresholds).
+- **Status:** Decided (the idea and the engine). Proposed (the thresholds).
 - **Decision:** A page with fewer than about 20 characters is rendered to an image at about 300 DPI and read with Tesseract. A page below an average confidence of about 60 is flagged as unreadable and not searched. OCR chunks carry an `ocr` flag, and citations show it.
 - **Why:** Scanned pages would otherwise be invisible to search. Real text is exact, so OCR is only used where needed. Tesseract is free and local, which fits the free-tools preference and keeps documents on the machine.
 - **Rejected:** OCR on every page (slower, and can misread codes). Skipping scanned pages entirely. A hosted OCR such as Mistral's (better on tables, but costs per page, so it is the upgrade path).
 - **Cost:** OCR can misread characters (an O for a 0, an l for a 1), takes seconds per page, and Tesseract is a system program that needs its own install step. Text cleanup never edits tokens containing digits. Thresholds are guesses to tune on real scanned pages.
+- **Tested (2026-12-20):** I ran into pages we could not parse. On a Mac without Tesseract, the scanned pages had no text to extract, so they were reported as unreadable: harness validation found 4 problems and 4 scanned-page questions failed (keyword search passed 42 of 47). With Tesseract 5.5.6 installed, the same code and questions validated cleanly and passed 46 of 47; the one remaining failure (I01) is not a scanned page. All on the synthetic corpora, so accuracy on real scans is still untested.
+- **History:**
+  - 2026-12-20: the engine was Proposed; now Decided because of the result above.
 
 ---
 
@@ -129,10 +132,15 @@ Numbers are never reused or renumbered.
 - **Tested:** 2026-12-19, phase 2. All 7 table pages in the corpora are found by PyMuPDF's table finder and kept as single chunks with the header row and the caption. Borderless tables are not in the corpus, so that case is untested.
 
 ### D13. Chunks carry a context prefix
-- **Status:** Proposed
-- **Decision:** Prefix each chunk with the file title and heading path before embedding and keyword indexing.
-- **Why:** Short chunks make no sense alone. The prefix tells the search what they belong to.
-- **Cost:** Slightly higher embedding cost, and a possible bias toward title words. Test with and without it.
+- **Status:** Decided
+- **Decision:** Before embedding and keyword indexing, each chunk is prefixed with the document title, its heading path, the words of the file name and the version or date stated on page 1 ("Edition 01/2023", "Rev. 2024-03-01", "Effective 3/1/2024"). `context_document_info` turns the last two off.
+- **Why:** Short chunks make no sense alone. Two editions of a form can share every heading and sentence but one, so without the edition in the chunk a search cannot tell them apart.
+- **Rejected:** Title and heading path only (failed I01). File name only: I01 still failed, insurance hit@1 55% to 64%. Version line only: I01 passed, insurance hit@1 stayed 55%. Raising the number of results instead: the right page was ranked 9th, and it would not fix the ordering.
+- **Cost:** Slightly higher embedding cost, and a possible bias toward title and file-name words. A file name with no meaning adds noise. Files already indexed keep their old context until they are removed from the index and ingested again.
+- **Tested (2026-12-20):** keyword retrieval on the four sets: 46 of 47 to 47 of 47; insurance hit@1 55% to 73%, hit@3 91% to 100%, MRR 0.76 to 0.89; the other three sets unchanged. This change was chosen after seeing I01, on synthetic documents, so treat it as fitted to them until it is checked on other documents. Not tested with real embeddings.
+- **History:**
+  - 2026-12-19: title and heading path.
+  - 2026-12-20: added file-name words and the stated version, for the reasons and numbers above.
 
 ### D14. Pages are metadata, not split points
 - **Status:** Proposed
@@ -155,7 +163,7 @@ Numbers are never reused or renumbered.
 - **Tested:** 2026-12-19, phase 2. On the synthetic corpora the footer is removed from every page, heading levels and heading paths come out as expected on the files read by eye, and the pages found to have no text match the corpus manifest's scanned pages exactly. Real PDFs are messier and have not been tried; run a few before relying on this.
 - **History:**
   - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
-  - 2026-12-20: phase 2b refined it with D27 to D32 (columns, decoration lines, tiny chunks, per-page body size, sentences, alternating footers) after the generated v2 corpora, which copy real document layouts, exposed the failures. Still not confirmed on real files: running headers that sit inside the page body (seen in a real safety booklet, not reproduced), list labels and single-word justified runs split into their own lines (seen in a real policy form, not reproduced).
+  - 2026-12-20: phase 2b refined it with D27 to D32 (columns, decoration lines, tiny chunks, per-page body size, sentences, alternating footers) after the generated v2 corpora, which copy real document layouts, exposed the failures. Running headers of one section are handled by D43. Short chunks on the real safety booklet (80 of 291 under 30 tokens) were read on 2026-12-20: most are complete short answers or directory entries alone under their own heading, so merging them would cross headings (D11) and no change was made. Still not confirmed on real files: list labels and single-word justified runs split into their own lines (seen in a real policy form, not reproduced).
 
 ### D27. Read multi-column pages column by column
 - **Status:** Accepted
@@ -252,6 +260,26 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D43. Remove headers and footers that run through one section only
+- **Status:** Decided (the rule). Proposed (the value 3).
+- **Decision:** Extends the repeated-line rule (D26, D32). A top or bottom margin line whose words (numbers ignored) appear on `section_repeat_min_pages` (3) or more pages at most one page apart is dropped. A copy set clearly larger than usual is the section's title on its first page and is kept. Lines with fewer than three letters are never dropped this way.
+- **Why:** A section footer never reaches half of a long file, so the half-file rule missed it, and it became chunks holding only the header text.
+- **Rejected:** Lowering `repeat_line_ratio` (no value fits both a 5-page section in a 73-page file and body lines that recur). Dropping every copy (removes the section's own heading).
+- **Cost:** A sentence that really does recur at the edge of three neighbouring pages, in the same size, would be lost.
+- **Tested (2026-12-20):** unit tests; a real 73-page public OSHA booklet, read locally and not added to the repo: 294 to 291 chunks and no header-only chunks left; keyword retrieval on the four sets unchanged.
+
+---
+
+### D45. Limits and clear errors for awkward input
+- **Status:** Decided (the behaviour). Proposed (the numbers).
+- **Decision:** A file that is not really a PDF is rejected, a password-protected one says so, a damaged one that could be repaired is ingested with a warning, a page is rendered for OCR at no more than `ocr_max_pixels` (40 million), and a question must be 1 to 2000 characters after trimming spaces.
+- **Why:** Found by feeding the app awkward input. An image renamed to .pdf was passed to the image library; a truncated file lost pages silently; one very large page took 44 seconds and then failed the whole file; a 100,000-character question was accepted and would have been sent to a paid model.
+- **Rejected:** Rejecting every repaired file (many working PDFs need a repair). Skipping OCR on large pages (drawings are large and worth reading).
+- **Cost:** Text on a very large page is rendered at lower resolution and may be misread. A long pasted question is refused. An earlier test that sent about 22,000 characters was changed to send just under the limit.
+- **Tested (2026-12-20):** tests in `tests/test_hardening.py`; also checked: empty, random bytes, 600 pages, a file over 50 MB.
+
+---
+
 ## Retrieval
 
 ### D16. Hybrid search: keyword plus embeddings
@@ -315,7 +343,45 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D41. Mistral models: medium for answers, small for intent, rewrite and evidence check
+- **Status:** Decided
+- **Decision:** `large_model` is `mistral-medium-latest`, `small_model` stays `mistral-small-latest` and `embed_model` stays `mistral-embed`.
+- **Why:** On 2026-12-20 the models list for the project API key had no Mistral Large. Medium was the strongest general chat model it listed. The small tier stays because intent, rewrite and the evidence check run on most queries and cost matters there.
+- **Rejected:** `mistral-large-latest`, the earlier setting: not in the key's models list. Medium for every step: more cost and latency per query with no evidence yet that it is needed.
+- **Cost:** A Large model, if it becomes available, might answer better. Not tested.
+- **Tested (2026-12-20):** `tools/smoke_real.py`: all three names are in the models list, but the embedding and chat calls returned HTTP 402 `billing_no_api_budget_configured`. No model has answered yet. Recheck the list and rerun once billing is set up.
+- **History:**
+  - 2026-12-20: `large_model` was `mistral-large-latest`; changed because the key's models list does not include it.
+
+---
+
+### D42. The chat page shows search results when no answer can be generated
+- **Status:** Decided
+- **Decision:** On a 503 (no key) or 502 (model call failed) the page repeats the question with `retrieval_only` and shows up to three passages with file and page, labelled as search results and not an answer. The raw error sits under "Technical details".
+- **Why:** Opening the page without a working key showed only "Use retrieval_only: true to search", which a page user cannot do. Search works without a model.
+- **Rejected:** Keeping the bare error. Returning passages from `/query` itself on failure: it would hide failures from API callers and the harness.
+- **Cost:** A second request after a failure. The passages have not passed the refusal threshold, so they may not contain the answer.
+- **Tested (2026-12-20):** in a browser with no key: upload of a PDF with a scanned page, question, passages shown.
+
+---
+
 ## Settings and testing
+
+### D46. Keep PyMuPDF below version 2
+- **Status:** Decided
+- **Decision:** `requirements.txt` pins `pymupdf>=1.24,<2`.
+- **Why:** On 2026-12-20 a fresh install on Python 3.11 pulled PyMuPDF 2.3. It read a borderless table differently (one test failed) and installed `pymupdf4llm`, `pymupdf-layout`, `onnxruntime` and `networkx`. The first is a library made for RAG, which the brief's "no external library for search or RAG" rule makes risky even unused.
+- **Rejected:** Moving to 2.x now and updating the test: the extraction rules were built and measured on 1.x.
+- **Cost:** No layout model, and later fixes in 2.x are missed.
+- **Tested (2026-12-20):** clean install on Python 3.11 with the pin: PyMuPDF 1.28.2, 264 tests pass, none of the extra packages installed.
+
+### D44. Harder questions live in their own test sets
+- **Status:** Decided
+- **Decision:** `construction_hard` (17 questions) and `insurance_hard` (16) ask reworded, unanswerable, small-talk and policy questions over the v1 corpora. They have their own dev and holdout splits.
+- **Why:** The first sets had few refusal, small-talk and policy questions. Separate files keep earlier results comparable.
+- **Rejected:** Adding to the v1 files (every earlier number would change meaning).
+- **Cost:** More paid calls per full run (91 questions instead of 58). The questions were written by reading the documents, by the same hand as the fixes, so they are not an independent test.
+- **Tested (2026-12-20):** validation passes; perfect answers score 17 of 17 and 16 of 16. Keyword retrieval finds the right page for only 6 of 11 reworded questions (misses CH03, CH05, CH06, IH01, IH05). Nothing was tuned to them: they are the bar for search by meaning. Refusals, small talk and policy questions need a model and are not yet measured.
 
 ### D23. Everything that varies by corpus is a setting
 - **Status:** Proposed
@@ -380,5 +446,5 @@ Numbers are never reused or renumbered.
 3. **Three-way response.** Answer, show "closest passages, not confirmed", or refuse. Raised in planning, not adopted.
 4. **How we prove it works.** Two golden sets and a generality check are assumed, not confirmed.
 5. **Table handling.** Tables are kept whole where detected. How far to go on borderless tables is undecided.
-6. **Mistral model names.** Settings use the aliases `mistral-embed`, `mistral-small-latest` and `mistral-large-latest`. A web check on 2026-12-19 found `mistral-embed` listed as a current embedding model and the two `-latest` names in use, but the large-model name and its version were not confirmed from Mistral's own docs. Confirm against the models list for the API key in phase 4, before the first call.
+6. **Mistral model names.** Resolved on 2026-12-20 against the models list for the API key: see D41.
 7. **Parser question for the recruiter.** Confirm that a PDF parser and an OCR engine are allowed under "no external library for search or RAG".

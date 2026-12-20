@@ -1,5 +1,7 @@
 # Overnight build report (2026-12-20)
 
+*Later work is in the spec (phase 9) and the decision log; some statements below are out of date.*
+
 Phases 4 to 8 of the plan are built, tested and committed (one commit per phase, local only: nothing has been pushed). The full test suite has 252 tests and passes.
 
 ## What was verified, and how

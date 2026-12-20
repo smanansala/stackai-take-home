@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import math
 from dataclasses import dataclass
 
 import pymupdf
@@ -37,6 +38,12 @@ def read_image(png: bytes) -> OcrResult:
     return OcrResult(text.strip(), sum(scores) / len(scores) if scores else 0.0)
 
 
+def render_dpi(width: float, height: float, settings: Settings) -> int:
+    """300 DPI, lowered for very large pages so that one page cannot take minutes or exhaust memory (D45)."""
+    square_inches = max(width * height / (72 * 72), 1e-6)
+    return max(1, min(DPI, int(math.sqrt(settings.ocr_max_pixels / square_inches))))
+
+
 def read_pages(source: bytes, numbers: list[int], settings: Settings) -> dict[int, OcrResult]:
     """OCR the given 1-based pages of a PDF. Raises OCRUnavailable if Tesseract is missing."""
     out: dict[int, OcrResult] = {}
@@ -44,7 +51,8 @@ def read_pages(source: bytes, numbers: list[int], settings: Settings) -> dict[in
         return out
     with pymupdf.open(stream=source, filetype="pdf") as pdf:
         for n in numbers:
-            png = pdf[n - 1].get_pixmap(dpi=DPI).tobytes("png")
+            page = pdf[n - 1]
+            png = page.get_pixmap(dpi=render_dpi(page.rect.width, page.rect.height, settings)).tobytes("png")
             out[n] = read_image(png)
     return out
 

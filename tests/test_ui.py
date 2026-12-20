@@ -65,3 +65,13 @@ def test_each_query_and_ingest_writes_one_log_line(tmp_path, caplog):
     q = lines[1]
     assert q["question"] == Q["question"] and q["refused"] is False and q["citations"] >= 1 and q["ms"] >= 0
     assert q["input_tokens"] > 0 and lines[0]["files"] == 2 and lines[0]["embedded"] == lines[0]["chunks"]
+
+
+def test_the_page_is_revalidated_so_an_update_is_not_hidden_by_the_cache(tmp_path):
+    r = TestClient(create_app(settings_for(tmp_path), None)).get("/")
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_the_page_falls_back_to_search_when_no_answer_can_be_generated():
+    js = script()
+    assert "e.status === 502 || e.status === 503" in js and "retrieval_only: true" in js

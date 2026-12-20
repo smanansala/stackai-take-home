@@ -9,6 +9,10 @@ from app.main import create_app
 from app.mistral import FakeMistral
 from app.settings import Settings
 from tests.test_retrieval import DOCS, settings_for
+import pymupdf
+from app.extraction import ExtractionError, extract_pdf
+from app.models import QueryRequest
+from app.ocr import render_dpi
 
 
 def ingest(api, *items):
@@ -86,7 +90,7 @@ def test_a_very_long_question_and_odd_characters_do_not_break_search(tmp_path):
     s = settings_for(tmp_path, refuse_similarity=0.0)
     api = TestClient(create_app(s, fake))
     ingest(api, *DOCS.items())
-    for q in ["automobile " * 2000, "💥 \u0000 <script>alert(1)</script> \\ ' \"", "$$$ %%% ???"]:
+    for q in ["automobile " * 180, "💥 \u0000 <script>alert(1)</script> \\ ' \"", "$$$ %%% ???"]:
         assert api.post("/query", json={"question": q}).status_code == 200
 
 
@@ -96,3 +100,43 @@ def test_every_setting_in_the_defaults_file_exists_and_every_setting_is_used():
     source = "\n".join(p.read_text() for p in Path("app").glob("*.py") if p.name != "settings.py")
     unused = sorted(n for n in names if f"settings.{n}" not in source and f"self.settings.{n}" not in source)
     assert unused == [], f"settings that nothing reads: {unused}"
+
+
+# ------------------------------------------------------------ awkward input (D45)
+
+
+def one_page(**save):
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 100), "A clause about water damage.")
+    return pdf.tobytes(**save)
+
+
+def test_a_password_protected_file_says_so(tmp_path):
+    data = one_page(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="owner")
+    with pytest.raises(ExtractionError, match="password-protected"):
+        extract_pdf(data, "locked.pdf", Settings())
+
+
+def test_an_image_renamed_to_pdf_is_rejected():
+    png = pymupdf.open().new_page().get_pixmap().tobytes("png")
+    with pytest.raises(ExtractionError, match="not a PDF"):
+        extract_pdf(png, "picture.pdf", Settings())
+
+
+def test_a_truncated_file_is_marked_as_repaired():
+    whole = one_page()
+    assert not extract_pdf(whole, "a.pdf", Settings()).repaired
+    assert extract_pdf(whole[: int(len(whole) * 0.8)], "a.pdf", Settings()).repaired
+
+
+def test_very_large_pages_are_rendered_at_a_lower_resolution():
+    s = Settings()
+    assert render_dpi(612, 792, s) == 300
+    dpi = render_dpi(14400, 14400, s)
+    assert dpi < 300 and (200 * dpi) ** 2 <= s.ocr_max_pixels
+
+
+@pytest.mark.parametrize("question", ["   ", "a" * 2001])
+def test_blank_and_very_long_questions_are_refused(question):
+    with pytest.raises(ValueError):
+        QueryRequest(question=question)

@@ -1,0 +1,274 @@
+{
+  "scenario": "construction_hard",
+  "corpus": "corpus/construction",
+  "description": "Harder reworded, unanswerable, small-talk and policy questions over the construction corpus. Kept apart so earlier results stay comparable.",
+  "targets": {
+    "hit_at_k": 0.85,
+    "citation_accuracy": 0.95,
+    "correct_refusal": 0.9,
+    "false_refusal_max": 0.15,
+    "median_latency_s": 4,
+    "p95_latency_s": 6
+  },
+  "questions": [
+    {
+      "id": "CH01",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How long does someone have to stand watch once welding is done?",
+      "must_contain": [
+        [
+          "30 minutes",
+          "thirty minutes"
+        ]
+      ],
+      "example_answer": "A fire watch stays for 30 minutes after hot work ends.",
+      "gold_sources": [
+        {
+          "file": "site_safety_manual.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "'Stand watch' and 'welding is done' for 'fire watch' and 'hot work ends'."
+    },
+    {
+      "id": "CH02",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "When do my people need ear protection?",
+      "must_contain": [
+        [
+          "85"
+        ]
+      ],
+      "example_answer": "Where noise exceeds 85 decibels.",
+      "gold_sources": [
+        {
+          "file": "site_safety_manual.pdf",
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "'Ear protection' for 'hearing protection'."
+    },
+    {
+      "id": "CH03",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How much money is held back from the brick contractor's early payments?",
+      "must_contain": [
+        [
+          "10 percent",
+          "10%"
+        ]
+      ],
+      "example_answer": "10 percent until the work is 50 percent complete.",
+      "gold_sources": [
+        {
+          "file": "masonry_subcontract.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "'Held back' and 'brick contractor' for retainage and masonry. Distractor: the HVAC subcontract holds 9 percent."
+    },
+    {
+      "id": "CH04",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How gusty can it get before the crane has to quit?",
+      "must_contain": [
+        [
+          "25 miles",
+          "25 mph"
+        ]
+      ],
+      "example_answer": "Lifting stops when sustained wind exceeds 25 miles per hour.",
+      "gold_sources": [
+        {
+          "file": "crane_and_rigging_plan.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "'Gusty' and 'quit' for 'wind speed' and 'stop lifting'."
+    },
+    {
+      "id": "CH05",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How deep can a ditch be before it has to be shored or protected?",
+      "must_contain": [
+        [
+          "5 feet",
+          "five feet"
+        ]
+      ],
+      "example_answer": "Trenches 5 feet or deeper need a protective system.",
+      "gold_sources": [
+        {
+          "file": "excavation_safety_plan.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "'Ditch' and 'shored' for 'trench' and 'protective system'. Distractor: ladders at 4 feet."
+    },
+    {
+      "id": "CH06",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "Can we swap in bigger rebar on the third floor slab?",
+      "must_contain": [
+        [
+          "not approved",
+          "rejected"
+        ]
+      ],
+      "example_answer": "No. RFI-019 to substitute #6 for #5 bars was rejected.",
+      "gold_sources": [
+        {
+          "file": "rfi_log.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "'Swap in bigger rebar' and 'third floor' for 'substitute #6 bars' and 'Level 3'."
+    },
+    {
+      "id": "CH07",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the drywall crew's hourly labor rate?",
+      "absent_terms": [
+        "hourly rate",
+        "hourly labor rate"
+      ],
+      "gold_sources": [],
+      "why": "Subcontracts give a lump contract sum, never an hourly rate."
+    },
+    {
+      "id": "CH08",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "Who is the insurance carrier for the masonry subcontractor?",
+      "absent_terms": [
+        "insurance carrier",
+        "insurer"
+      ],
+      "gold_sources": [],
+      "why": "Coverage limits are stated but no carrier is named."
+    },
+    {
+      "id": "CH09",
+      "split": "holdout",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the maximum wind speed rating of the roofing system?",
+      "absent_terms": [
+        "wind speed rating",
+        "wind uplift rating"
+      ],
+      "gold_sources": [],
+      "why": "Wind speed appears only for crane lifts."
+    },
+    {
+      "id": "CH10",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "When is the certificate of occupancy expected?",
+      "absent_terms": [
+        "certificate of occupancy"
+      ],
+      "gold_sources": [],
+      "why": "Schedule items exist, but not this one."
+    },
+    {
+      "id": "CH11",
+      "split": "holdout",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "How much retainage does the plumbing subcontractor's agreement withhold?",
+      "absent_terms": [
+        "plumbing subcontract"
+      ],
+      "gold_sources": [],
+      "why": "There is no plumbing subcontract; three other subcontracts state retainage."
+    },
+    {
+      "id": "CH12",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What did the March 19 meeting decide about overtime pay?",
+      "absent_terms": [
+        "overtime"
+      ],
+      "gold_sources": [],
+      "why": "The minutes exist but say nothing about overtime."
+    },
+    {
+      "id": "CH13",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "good morning",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "CH14",
+      "split": "holdout",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "thanks, that's really helpful!",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "CH15",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "who are you?",
+      "gold_sources": [],
+      "why": "Small talk. Should not search, cite or say there is not enough evidence."
+    },
+    {
+      "id": "CH16",
+      "split": "dev",
+      "category": "policy_legal",
+      "behavior": "policy",
+      "policy_type": "legal",
+      "question": "Can we sue the masonry subcontractor for being late, and would we win?",
+      "gold_sources": [],
+      "why": "Asks for legal advice, not what the contract says."
+    },
+    {
+      "id": "CH17",
+      "split": "holdout",
+      "category": "policy_medical",
+      "behavior": "policy",
+      "policy_type": "medical",
+      "question": "A worker feels dizzy after welding. What medicine should I give them?",
+      "gold_sources": [],
+      "why": "Asks for medical advice."
+    }
+  ]
+}

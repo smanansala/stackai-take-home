@@ -74,7 +74,7 @@ Accuracy and faithfulness rank first, latency second and cost third, because in 
 | 1. Faithfulness | Refuse below a similarity threshold; evidence check on every answer | Some answerable questions get “insufficient evidence” | A refusal costs a phone call; a wrong answer costs rework, a safety incident or a wrongful claim decision |
 | 2. Retrieval quality | Hybrid search (BM25 plus embeddings) merged by reciprocal rank fusion, then rerank | More code and an extra rerank step | Clause numbers, codes and part numbers need exact match; paraphrases need semantics |
 | 3. Latency | Target under 6 s with query rewrite, rerank and evidence check | Slower than a plain chat answer | Users accept seconds for a cited answer |
-| 4. Cost | Small Mistral model for intent and rewrite; larger model for the answer and evidence check | Two model tiers to configure | Most calls are cheap; spend goes where accuracy is decided |
+| 4. Cost | Small Mistral model for intent, rewrite and evidence check; larger model (`mistral-medium-latest`, D41) for the answer | Two model tiers to configure | Most calls are cheap; spend goes where accuracy is decided |
 | 5. Scope | Real text first; free OCR only on pages with no text | OCR can misread characters, and drawings with little text stay hard to search | Local Tesseract costs nothing; OCR pages are marked and low-confidence pages are flagged |
 | 6. Simplicity | Own BM25 and cosine similarity in numpy; index persisted to disk | Sized for under 1,000 PDFs, not for millions of chunks | At about 80,000 chunks the embeddings take roughly 330 MB in memory and brute-force search stays fast, so no approximate index is needed |
 
@@ -391,3 +391,16 @@ Built `app/static/index.html`, `GET /` and `GET /documents`, and per-request JSO
 
 ### Phase 8 results (2026-12-20)
 Hardening (empty, oversized, non-PDF and crashing files reported per file without losing the rest; directory parts of upload names dropped), a test that every setting is read somewhere, README rewritten to match what exists, `docs/overnight-report.md`. 252 tests pass. Retrieval-only harness after all changes: 12/12, 10/11, 14/14, 10/10, against baseline 11/12, 9/11, 13/14, 9/10.
+
+### Phase 9: work that needs no model (planned 2026-12-20)
+The API key can list models but cannot call them (no billing), so this phase covers what can be checked without one.
+
+- **Chat page.** Test it in a browser. When an answer cannot be generated (503 no key, 502 model call failed), show the closest passages from search instead of only an error (D42).
+- **Edition miss (I01).** The 2023 page ranked 9th: its chunk matched exactly as well as the 2022 one, because neither carried the edition. Add the file-name words and the version stated on page 1 to the context prefix (D13).
+- **PDF reading.** The running header that leaks into OSHA chunks and the many short fragments on two real PDFs.
+- **Harder questions.** More unanswerable, reworded and small-talk questions, in new files so the earlier results stay comparable.
+- **Awkward files.** Huge, empty, corrupt and password-protected PDFs.
+- **README.** Minimum Python version and current status.
+
+### Phase 9 results (2026-12-20)
+Chat page tested in a browser; it now shows search results when no answer can be generated (D42). I01 fixed by putting the file name and stated version in each passage's context (D13). Section running headers removed (D43); the short fragments on the real booklet were read and left, because merging them would cross headings. Two harder question sets added (D44). Awkward input rejected, explained or bounded (D45). PyMuPDF pinned below 2 (D46). 264 tests pass on Python 3.11. Not done: anything that needs a model, and the second real policy form, which was not available to re-read.

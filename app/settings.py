@@ -21,6 +21,7 @@ class Settings(BaseModel):
     # Page reading: headers, footers, headings, paragraphs
     margin_ratio: float = Field(0.08, gt=0, lt=0.5)
     repeat_line_ratio: float = Field(0.5, gt=0, le=1)
+    section_repeat_min_pages: int = Field(3, ge=0)  # D43; 0 turns it off
     heading_size_ratio: float = Field(1.1, gt=1)
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)
@@ -55,13 +56,15 @@ class Settings(BaseModel):
     embed_batch_size: int = Field(16, gt=0)
 
     # OCR (D10): a page below ocr_min_chars has no text layer
+    ocr_max_pixels: int = Field(40_000_000, gt=0)  # D45
     ocr_min_chars: int = Field(20, ge=0)
     ocr_min_confidence: float = Field(60, ge=0, le=100)
 
     # Mistral models, one per step. Aliases; confirm against the API in phase 4.
     embed_model: str = "mistral-embed"
     small_model: str = "mistral-small-latest"
-    large_model: str = "mistral-large-latest"
+    large_model: str = "mistral-medium-latest"
+    context_document_info: bool = True  # D13: file name and stated version in each passage's context
 
     # Where the index lives on disk
     data_dir: str = "data"

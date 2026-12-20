@@ -62,6 +62,7 @@ class Document:
     title: str
     pages: list[PageInfo]
     items: list[Item]
+    repaired: bool = False  # the file was damaged and rebuilt on opening, so text may be missing
 
 
 @dataclass
@@ -240,6 +241,36 @@ def repeated_keys(pages: list[list[Line]], heights: list[float], settings: Setti
         need = max(2, math.ceil(0.9 * len(group)))
         found |= {key for key, pgs in seen.items() if len(pgs & set(group)) >= need}
     return found
+
+
+def drop_section_running_lines(pages: list[list[Line]], heights: list[float], settings: Settings) -> list[list[Line]]:
+    """Drop headers and footers that run through one section only, so they never reach half the file (D43).
+
+    A margin line counts when the same words (numbers ignored) sit in the margin of `section_repeat_min_pages` or
+    more pages that are at most one page apart. A copy set clearly larger than usual is the section's own title on
+    its first page, so it stays."""
+    if not settings.section_repeat_min_pages:
+        return pages
+    found: dict[str, list[tuple[int, Line]]] = {}
+    for number, (lines, height) in enumerate(zip(pages, heights)):
+        for line in lines:
+            key = _key(line.text)
+            if sum(ch.isalpha() for ch in key) >= 3 and _in_margin(line, height, settings):
+                found.setdefault(key, []).append((number, line))
+    drop: set[int] = set()
+    for hits in found.values():
+        runs: list[list[tuple[int, Line]]] = []
+        for number, line in hits:
+            if runs and number - runs[-1][-1][0] <= 2:
+                runs[-1].append((number, line))
+            else:
+                runs.append([(number, line)])
+        for run in runs:
+            if len({n for n, _ in run}) < settings.section_repeat_min_pages:
+                continue
+            usual = sorted(line.size for _, line in run)[len(run) // 2]
+            drop.update(id(line) for _, line in run if line.size < usual * settings.heading_size_ratio)
+    return [[line for line in lines if id(line) not in drop] for lines in pages]
 
 
 def body_size(lines: list[Line]) -> float:
@@ -445,14 +476,20 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
     except Exception as exc:
         raise ExtractionError(f"Cannot open {name} as a PDF: {exc}") from exc
     with pdf:
+        if not pdf.is_pdf:  # MuPDF also opens images and other formats, whatever the file is called
+            raise ExtractionError(f"{name} is not a PDF")
+        if pdf.needs_pass:
+            raise ExtractionError(f"{name} is password-protected: remove the password and add it again")
         tables = [find_tables(p) for p in pdf]
         raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
+        repaired = pdf.is_repaired
     drop = repeated_keys(raw, heights, settings)
     pages = [
         [l for l in lines if not (_in_margin(l, h, settings) and _key(l.text) in drop)]
         for lines, h in zip(raw, heights)
     ]
+    pages = drop_section_running_lines(pages, heights, settings)
     for lines in pages:
         mark_sentences(lines, settings)
     all_lines = [l for lines in pages for l in lines]
@@ -472,4 +509,4 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         chars = _page_chars(lines, boxes)
         infos.append(PageInfo(number, chars, needs_ocr=chars < settings.ocr_min_chars))
     items = merge_page_breaks(items)
-    return Document(name, document_title(items, name), infos, items)
+    return Document(name, document_title(items, name), infos, items, repaired=repaired)
