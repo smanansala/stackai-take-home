@@ -367,6 +367,14 @@ Numbers are never reused or renumbered.
 
 ## Settings and testing
 
+### D46. Keep PyMuPDF below version 2
+- **Status:** Decided
+- **Decision:** `requirements.txt` pins `pymupdf>=1.24,<2`.
+- **Why:** On 2026-12-20 a fresh install on Python 3.11 pulled PyMuPDF 2.3. It read a borderless table differently (one test failed) and installed `pymupdf4llm`, `pymupdf-layout`, `onnxruntime` and `networkx`. The first is a library made for RAG, which the brief's "no external library for search or RAG" rule makes risky even unused.
+- **Rejected:** Moving to 2.x now and updating the test: the extraction rules were built and measured on 1.x.
+- **Cost:** No layout model, and later fixes in 2.x are missed.
+- **Tested (2026-12-20):** clean install on Python 3.11 with the pin: PyMuPDF 1.28.2, 264 tests pass, none of the extra packages installed.
+
 ### D44. Harder questions live in their own test sets
 - **Status:** Decided
 - **Decision:** `construction_hard` (17 questions) and `insurance_hard` (16) ask reworded, unanswerable, small-talk and policy questions over the v1 corpora. They have their own dev and holdout splits.
