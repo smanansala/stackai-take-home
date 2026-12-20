@@ -190,3 +190,23 @@ def test_a_wrapped_large_bold_sentence_is_body_text_and_a_short_line_is_a_headin
     mark_sentences(wrapped + head, SETTINGS)
     assert [heading_level(l, body, [13.0], SETTINGS) for l in wrapped] == [0, 0]
     assert heading_level(head[0], body, [13.0], SETTINGS) == 1
+
+
+# ---------------------------------------------------------------- D30: body size per page
+def test_body_text_on_a_page_of_larger_type_is_not_read_as_headings():
+    """Three pages in 8 pt make 8 pt the body size of the file; page 1 is set in 10.5 pt and its paragraph does
+    not end in a full stop, so only the per-page body size keeps it from being a heading."""
+    big = body(["The employer shall keep each of the following records for the life of the", 
+                "project and shall make them available to the inspector on request, together with",
+                "the inspection tags removed from each unit, as follows"], 100, 10.5)
+    small = lambda n: body([f"Entry {n}.{i} of the appendix lists a class of ladder and the work it may be used for" for i in range(30)], 80, 8)
+    doc = extract_pdf(make_pdf([big, small(2), small(3), small(4)]), "t.pdf", SETTINGS)
+    first = [i for i in doc.items if i.page == 1]
+    assert [i.kind for i in first] == ["paragraph"]
+    assert first[0].text.endswith("as follows")
+
+
+def test_a_short_cover_page_uses_the_body_size_of_the_file():
+    cover = [("Safety Standard", 30, True, 200)]
+    doc = extract_pdf(make_pdf([cover, body(["Body text of the second page goes here and is long enough."] * 6, 100)]), "t.pdf", SETTINGS)
+    assert doc.items[0].kind == "heading" and doc.items[0].text == "Safety Standard"

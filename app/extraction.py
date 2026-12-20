@@ -148,6 +148,13 @@ def body_size(lines: list[Line]) -> float:
     return weights.most_common(1)[0][0] if weights else 0.0
 
 
+def page_body_size(lines: list[Line], file_body: float, settings: Settings) -> float:
+    """Body size of one page (D30). A page with little text uses the size for the whole file."""
+    if sum(len(l.text) for l in lines) < settings.body_size_min_chars:
+        return file_body
+    return body_size(lines)
+
+
 # ------------------------------------------------------------------- headings
 
 
@@ -347,12 +354,15 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
     for lines in pages:
         mark_sentences(lines, settings)
     all_lines = [l for lines in pages for l in lines]
-    body = body_size(all_lines)
-    sizes = heading_sizes(all_lines, body, settings)
+    file_body = body_size(all_lines)
+    bodies = [page_body_size(lines, file_body, settings) for lines in pages]
+    sizes = sorted(
+        {s for lines, b in zip(pages, bodies) for s in heading_sizes(lines, b, settings)}, reverse=True
+    )
 
     items: list[Item] = []
     infos: list[PageInfo] = []
-    for number, (lines, boxes) in enumerate(zip(pages, tables), start=1):
+    for number, (lines, boxes, body) in enumerate(zip(pages, tables, bodies), start=1):
         builder = _PageBuilder(body, sizes, settings, boxes, number)
         for line in lines:
             builder.add_line(line)

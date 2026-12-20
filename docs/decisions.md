@@ -182,12 +182,14 @@ Numbers are never reused or renumbered.
   - 2026-12-20: proposed.
 
 ### D30. Body size is found per page
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision:** The body font size is the most common size, by characters, on each page that has at least `body_size_min_chars` of text. Shorter pages (covers, dividers) use the size for the whole file. Heading sizes and levels still come from the whole file.
-- **Why:** In a rule document whose long appendix is set in 8 pt, the 10.5 pt body text was taken as headings, and a whole page of the rule dropped out of the chunks (test `test_run_in_paragraph_label_stays_with_its_paragraph`). Forms with a page set in large type fail the same way.
+- **Why:** In a rule document whose long appendix is set in 8 pt, the 10.5 pt body text was taken as headings, and a whole page of the rule dropped out of the chunks (test `test_run_in_paragraph_label_stays_with_its_paragraph`). Forms with a page set in large type fail the same way. D31 hides this on the generated rule text, because those paragraphs end in a full stop; the unit test `test_body_text_on_a_page_of_larger_type_is_not_read_as_headings` uses a paragraph that does not.
 - **Cost:** A page of all headings (a long contents list in large type) reads as body.
+- **Tested:** 2026-12-20. The unit test fails with a file-wide body size and passes with the per-page size; a short cover page still has its title read as a heading. The generated rule text now chunks its page 2.
 - **History:**
   - 2026-12-20: proposed.
+  - 2026-12-20: built (`page_body_size`, setting `body_size_min_chars`) and accepted on the generated corpora.
 
 ### D31. A complete sentence is not a heading
 - **Status:** Accepted
