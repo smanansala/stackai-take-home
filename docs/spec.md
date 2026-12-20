@@ -284,6 +284,8 @@ The spec's requirements are built in small phases. Each phase ends with passing 
 ### Cheap end-to-end check (planned 2026-12-20)
 `tools/e2e_check.py` is what to run first once billing is on, instead of the full question sets. It calls each model once and stops at the first failure, ingests two small sample PDFs (one with a scanned page) and asks six questions, one for each path: clause lookup, scanned page, follow-up, unanswerable, greeting and medical advice. A step that silently falls back counts as a failure. The same code runs in the tests against the fake client. See D47.
 
+**Result (2026-12-20).** Billing was turned on and every check passed with the real models. This confirms the pipeline runs, not how good its answers are.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

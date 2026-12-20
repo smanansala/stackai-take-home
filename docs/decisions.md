@@ -313,6 +313,7 @@ Numbers are never reused or renumbered.
 - **Cost:** Two extra model calls per query, and some misclassification.
 - **History (2026-12-20):** Built as one small-model call returning JSON (intent, policy type, a reply for small talk, the standalone question), not two calls. It also carries the policy decision (D38). The last `history_turns` (6) turns are sent. Any failure (API error, unreadable JSON, empty rewrite, unknown policy type) searches the original question, so a broken classifier cannot block a question. `intent_check` can be switched off.
 - **Tested (2026-12-20, scripted model only):** routing for each branch, rewrite used for search and prompt, history cut, all fallbacks; deliberate breaks fail tests. How well the real small model classifies and rewrites is unverified.
+- **Tested (2026-12-20, real models):** a greeting skipped search and a follow-up was rewritten and answered. `tools/e2e_check.py`, two sample PDFs, one question per path. Accuracy over many messages is not measured.
 
 ---
 
@@ -324,6 +325,7 @@ Numbers are never reused or renumbered.
 - **Why:** Trust depends on being able to open the cited page and check.
 - **Cost:** Longer prompts.
 - **Tested (2026-12-20, scripted fake model only):** sources are numbered from 1 with file, pages and section; citations are built from the `[n]` marks, so a number that was not a source is dropped and noted; an answer with no valid citation is withheld as a refusal (an uncited answer cannot be checked); several marks on one page give one citation; `ingested_at` comes from the chunk. Whether the real model follows the format is unverified (`tools/smoke_real.py` and the harness).
+- **Tested (2026-12-20, real models):** the answerable questions returned the expected fact with a citation of the right file. `tools/e2e_check.py`, two sample PDFs, one question per path.
 
 ### D21. Refuse below a similarity threshold
 - **Status:** Proposed (planned, not in the first version)
@@ -349,7 +351,8 @@ Numbers are never reused or renumbered.
 - **Why:** On 2026-12-20 the models list for the project API key had no Mistral Large. Medium was the strongest general chat model it listed. The small tier stays because intent, rewrite and the evidence check run on most queries and cost matters there.
 - **Rejected:** `mistral-large-latest`, the earlier setting: not in the key's models list. Medium for every step: more cost and latency per query with no evidence yet that it is needed.
 - **Cost:** A Large model, if it becomes available, might answer better. Not tested.
-- **Tested (2026-12-20):** `tools/smoke_real.py`: all three names are in the models list, but the embedding and chat calls returned HTTP 402 `billing_no_api_budget_configured`. No model has answered yet. Recheck the list and rerun once billing is set up.
+- **Tested (2026-12-20):** `tools/smoke_real.py`: all three names are in the models list, but the embedding and chat calls returned HTTP 402 `billing_no_api_budget_configured`. Fixed by turning on billing (below).
+- **Tested (2026-12-20, real models):** with billing on, the embedding, small and medium models all answered, and `tools/e2e_check.py`, two sample PDFs, one question per path. passed. Quality has not been compared between models.
 - **History:**
   - 2026-12-20: `large_model` was `mistral-large-latest`; changed because the key's models list does not include it.
 
@@ -404,12 +407,13 @@ Numbers are never reused or renumbered.
 - **Cost:** Two test sets to build. Targets are proposals to agree on before building and then fix.
 
 ### D36. Embeddings are cached by chunk hash and stored next to the index
-- **Status:** Accepted (against a fake client; real API unverified)
+- **Status:** Accepted
 - **Decision:** Each chunk's vector is keyed by the SHA-1 of its embed text (context prefix plus text). Vectors are stored in `embeddings.npz` under the data folder, unit length, so cosine similarity is a dot product. A re-ingest embeds only chunks whose text is new, and vectors for chunks that no longer exist are dropped when saved.
 - **Why:** Embedding is the slow, paid step. Editing one file should not re-embed all of them, and a restart should not call the API.
 - **Rejected:** Keying by file and chunk number (breaks when chunking shifts). A vector database (not allowed).
 - **Cost:** Changing the context-prefix format re-embeds everything, which is correct.
 - **Tested (2026-12-20):** reuse without new calls, partial re-embed after a file change, survival across restart, and progress kept after a mid-way failure (`tests/test_retrieval.py`).
+- **Tested (2026-12-20, real models):** embedding and search by meaning ran against the real API with every chunk embedded. `tools/e2e_check.py`, two sample PDFs, one question per path.
 
 ### D37. Embedding failure never breaks search
 - **Status:** Accepted (against a fake client)
@@ -423,6 +427,7 @@ Numbers are never reused or renumbered.
 - **Decision:** The intent call labels a message as personal-data (pii), legal-advice or medical-advice. Those get `refused: true`, `refusal_reason: "policy"` and fixed wording that says it is not legal or medical advice, with no search and no citations. Asking what a document says about a legal or medical topic is a normal question.
 - **Why:** The fixed text also satisfies the harness's disclaimer rule, and the model cannot talk itself into giving advice.
 - **Cost:** Borderline wording will be misrouted either way. The prompt says "when unsure, question", so the error leans toward answering from the documents.
+- **Tested (2026-12-20, real models):** a medical-advice question was refused as policy. Legal and personal-data requests were not tried.
 
 ### D39. Conflicting editions are handled by the answer prompt only
 - **Status:** Proposed (not verified)
@@ -445,7 +450,8 @@ Numbers are never reused or renumbered.
 - **Why:** Calls are paid. Proving that every step runs needs a few calls, not every question.
 - **Rejected:** Running the harness every time (every question, each up to four model calls). Relying on `smoke_real` (it checks the models and search, not answers, intent, refusals or follow-ups).
 - **Cost:** It says nothing about quality, and six questions cannot catch a problem that only some documents trigger.
-- **Tested (2026-12-20):** passes against the fake client; stops after one call on a billing error. Not yet run with a working key.
+- **Tested (2026-12-20):** passes against the fake client; stops after one call on a billing error.
+- **Tested (2026-12-20, real models):** passes with the real models. The questions used 10,190 input and 373 output chat tokens.
 
 ---
 

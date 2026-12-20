@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: complete prototype; no model has answered through it yet.** Everything in the plan in [docs/spec.md](docs/spec.md) is built and tested (267 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **What has run for real:** reading PDFs, OCR, keyword search and the chat page. **What has only run against a scripted stand-in:** embeddings, answers, intent, rewrite and the evidence check. The Mistral key used so far can list models but every model call returns HTTP 402 (no billing). The refusal thresholds are untuned guesses.
+> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** Everything in the plan in [docs/spec.md](docs/spec.md) is built and tested (267 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
 
 ## What it does
 
@@ -84,7 +84,7 @@ flowchart TD
     end
 ```
 
-Every box above is built. The model-dependent ones (intent check, rewrite, generation, evidence check, embeddings) have been tested only against a scripted fake until `tools/smoke_real.py` is run with a real key.
+Every box above is built and has run with the real models in the six-question check (`tools/e2e_check.py`). How well each one does its job has not been measured.
 
 ## Design considerations
 
