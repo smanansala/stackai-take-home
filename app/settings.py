@@ -23,6 +23,7 @@ class Settings(BaseModel):
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)
     paragraph_gap_ratio: float = Field(1.5, gt=0)
+    heading_sentence_min_words: int = Field(8, gt=1)
 
     # OCR (D10): a page below ocr_min_chars has no text layer
     ocr_min_chars: int = Field(20, ge=0)

@@ -190,12 +190,14 @@ Numbers are never reused or renumbered.
   - 2026-12-20: proposed.
 
 ### D31. A complete sentence is not a heading
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision:** A line that would be a heading by size or bold, but ends with a full stop and has at least `heading_sentence_min_words` words, is body text.
 - **Why:** Policy forms set a key sentence in large bold type in the middle of a column ("You must send us a signed proof of loss within 60 days after we ask for it."). As a heading it left the chunk text (test `test_form_proof_of_loss_sentence_is_whole_and_on_the_right_pdf_page`).
-- **Cost:** A long numbered heading that ends with a full stop is read as body.
+- **Cost:** A long numbered heading that ends with a full stop is read as body. Sentences are found by joining consecutive lines of one size and weight, so a sentence that wraps counts once.
+- **Tested:** 2026-12-20. The 01/2023 and 01/2025 forms now keep the proof-of-loss sentence in the chunk text, on the right PDF page, and the large-type page is body text again. With the setting turned off the sentence becomes a heading, so the test does fail without the fix.
 - **History:**
   - 2026-12-20: proposed.
+  - 2026-12-20: built (`mark_sentences`, setting `heading_sentence_min_words`) and accepted on the generated corpora.
 
 ### D32. Recognise footers that alternate between odd and even pages
 - **Status:** Proposed

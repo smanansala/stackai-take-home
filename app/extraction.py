@@ -28,6 +28,7 @@ class Line:
     bold: bool
     y0: float
     page: int
+    sentence: bool = False  # part of a complete sentence set in large or bold type (D31)
 
 
 @dataclass
@@ -150,12 +151,50 @@ def body_size(lines: list[Line]) -> float:
 # ------------------------------------------------------------------- headings
 
 
+def mark_sentences(lines: list[Line], settings: Settings) -> None:
+    """Flag lines that belong to a complete sentence set in large or bold type: emphasis, not a heading (D31).
+
+    A run is consecutive lines of one size and weight with no paragraph gap, so a sentence that wraps counts once."""
+    run: list[Line] = []
+
+    def close() -> None:
+        text = " ".join(l.text for l in run)
+        if run and text.endswith(".") and len(text.split()) >= settings.heading_sentence_min_words:
+            for l in run:
+                l.sentence = True
+        run.clear()
+
+    for line in lines:
+        if run and (
+            line.page != run[-1].page
+            or abs(line.size - run[-1].size) > 0.1
+            or line.bold != run[-1].bold
+            or starts_new_paragraph(run[-1], line, settings)
+        ):
+            close()
+        run.append(line)
+    close()
+
+
+def _is_sentence(line: Line, settings: Settings) -> bool:
+    return line.sentence
+
+
 def _is_size_heading(line: Line, body: float, settings: Settings) -> bool:
-    return line.size >= body * settings.heading_size_ratio and len(line.text) <= settings.heading_max_chars
+    return (
+        line.size >= body * settings.heading_size_ratio
+        and len(line.text) <= settings.heading_max_chars
+        and not _is_sentence(line, settings)
+    )
 
 
 def _is_bold_heading(line: Line, body: float, settings: Settings) -> bool:
-    return line.bold and line.size >= body * 0.99 and len(line.text) <= settings.bold_heading_max_chars
+    return (
+        line.bold
+        and line.size >= body * 0.99
+        and len(line.text) <= settings.bold_heading_max_chars
+        and not _is_sentence(line, settings)
+    )
 
 
 def heading_sizes(lines: list[Line], body: float, settings: Settings) -> list[float]:
@@ -305,6 +344,8 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         [l for l in lines if not (_in_margin(l, h, settings) and _key(l.text) in drop)]
         for lines, h in zip(raw, heights)
     ]
+    for lines in pages:
+        mark_sentences(lines, settings)
     all_lines = [l for lines in pages for l in lines]
     body = body_size(all_lines)
     sizes = heading_sizes(all_lines, body, settings)

@@ -177,3 +177,16 @@ def test_a_code_with_a_hyphen_and_digits_survives_extraction():
     path = CORPUS / "construction" / "rfi_log.pdf"
     text = " ".join(c.text for c in chunk_document(extract_pdf(path, path.name, SETTINGS), SETTINGS))
     assert "RFI-019" in text and "S-102" in text
+
+
+# ---------------------------------------------------------------- D31: a complete sentence is not a heading
+def test_a_wrapped_large_bold_sentence_is_body_text_and_a_short_line_is_a_heading():
+    from app.extraction import Line, heading_level
+    body = 9.0
+    from app.extraction import mark_sentences
+    wrapped = [Line("You must send us a signed proof of", 13.0, True, 100.0, 1),
+               Line("loss within 60 days after we ask for it.", 13.0, True, 116.0, 1)]
+    head = [Line("Duties after loss", 13.0, True, 140.0, 1)]
+    mark_sentences(wrapped + head, SETTINGS)
+    assert [heading_level(l, body, [13.0], SETTINGS) for l in wrapped] == [0, 0]
+    assert heading_level(head[0], body, [13.0], SETTINGS) == 1
