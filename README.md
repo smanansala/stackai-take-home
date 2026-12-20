@@ -249,7 +249,7 @@ On a full run the harness reports retrieval hit rate, citation accuracy, correct
 - No per-user access control: all ingested documents are searchable by every user. There is no way to delete a document through the API.
 - Heading detection is often wrong on real documents (list labels or fragments read as headings), which affects chunk size and section labels.
 - Headings in a PDF without bookmarks are judged by type size and weight, which can go badly wrong on long documents (D51).
-- Imperfect structure is tolerated, not solved: the model also gets the neighbours of the top results, and passage labels keep only the nearest headings (D52). Whether this improves answers is not measured.
+- Imperfect structure is tolerated, not solved: passage labels keep only the nearest headings. Sending neighbouring passages is built but off, because it costs about a quarter more input per question and is not yet shown to improve answers (D52).
 - Keyword stemming is a few English endings; irregular forms ("paid", "pay") do not match.
 - Keyword search only handles the letters a to z and digits: accented words are split and scripts such as Chinese are not searchable by keyword.
 - A page with both text and a scanned image is not OCR'd, so the text in the image is missed.

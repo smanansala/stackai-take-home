@@ -45,7 +45,7 @@
   "refuse_similarity": 0.5,
   "refuse_keyword_coverage": 0.5,
   "answer_sources": 8,
-  "neighbor_sources": 3,
+  "neighbor_sources": 0,
   "context_heading_levels": 2,
   "history_turns": 6,
   "intent_check": true,
