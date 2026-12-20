@@ -191,8 +191,13 @@ def sections_of(doc: Document) -> list[Section]:
     return [s for s in sections if s.blocks]
 
 
-def context_prefix(title: str, path: list[str]) -> str:
-    return " > ".join([title] + [h for h in path if h != title])
+def nearest(path: list[str], levels: int) -> list[str]:
+    """The `levels` headings closest to the text, or all of them for 0 (D52)."""
+    return path[-levels:] if levels else path
+
+
+def context_prefix(title: str, path: list[str], levels: int = 0) -> str:
+    return " > ".join([title] + nearest([h for h in path if h != title], levels))
 
 
 # "Edition 01/2023", "Rev. 2024-03-01", "Effective: 3/1/2024": the usual ways a document states which version it is
@@ -264,7 +269,7 @@ def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = 
                 file=doc.name,
                 chunk_index=len(chunks),
                 text=text,
-                context=" | ".join(p for p in (context_prefix(doc.title, path), info) if p),
+                context=" | ".join(p for p in (context_prefix(doc.title, path, settings.context_heading_levels), info) if p),
                 page_start=p0,
                 page_end=p1,
                 heading_path=path,

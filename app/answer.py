@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 
+from .chunking import nearest
 from .mistral import Mistral
 from .models import Citation, QueryResponse, RetrievedChunk, Usage
 from .settings import Settings
@@ -69,11 +70,11 @@ def evidence_note(store: Store, question: str, hits: list[RetrievedChunk], setti
     return None
 
 
-def build_messages(question: str, sources: list[RetrievedChunk]) -> list[dict]:
+def build_messages(question: str, sources: list[RetrievedChunk], heading_levels: int = 0) -> list[dict]:
     blocks = []
     for n, h in enumerate(sources, 1):
         pages = f"page {h.page_start}" if h.page_start == h.page_end else f"pages {h.page_start}-{h.page_end}"
-        where = " > ".join(h.heading_path)
+        where = " > ".join(nearest(h.heading_path, heading_levels))
         blocks.append(f"[{n}] {h.file}, {pages}" + (f", section: {where}" if where else "") + f"\n{h.text}")
     user = "Sources:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
@@ -105,6 +106,24 @@ def clean_answer(text: str, count: int) -> tuple[str, list[int], list[int]]:
     return _CITE.sub(fix, text).strip(), [n for n in numbers if n not in bad], bad
 
 
+def neighbors(store: Store, hits: list[RetrievedChunk], settings: Settings) -> list[RetrievedChunk]:
+    """The passages just before and after each top result, from the same file, that search did not return (D52)."""
+    have = {(h.file, h.chunk_index) for h in hits}
+    wanted = [(h.file, h.chunk_index + step) for h in hits[: settings.neighbor_sources]
+              if h.chunk_index is not None for step in (-1, 1)]
+    found = {(c.file, c.chunk_index): c for c in store.chunks if (c.file, c.chunk_index) in set(wanted) - have}
+    return [RetrievedChunk(file=c.file, page_start=c.page_start, page_end=c.page_end, heading_path=c.heading_path,
+                           text=c.text, ocr=c.ocr, ingested_at=c.ingested_at or None, chunk_index=c.chunk_index,
+                           neighbor=True)
+            for c in (found.pop(key, None) for key in wanted) if c is not None]
+
+
+def source_list(hits: list[RetrievedChunk], settings: Settings) -> list[RetrievedChunk]:
+    """What the model is given: the top results, then the neighbours appended to `hits`."""
+    found = [h for h in hits if not h.neighbor]
+    return found[: settings.answer_sources] + [h for h in hits if h.neighbor]
+
+
 def refusal(hits: list[RetrievedChunk], notes: list[str], why: str, usage: Usage | None = None) -> QueryResponse:
     return QueryResponse(answer=REFUSAL_TEXT, refused=True, refusal_reason="insufficient_evidence", retrieved=hits,
                          notes=notes + [why], usage=usage or Usage())
@@ -116,8 +135,10 @@ def answer(store: Store, question: str, hits: list[RetrievedChunk], notes: list[
     why = evidence_note(store, question, hits, settings)
     if why:
         return refusal(hits, notes, why)
-    sources = hits[: settings.answer_sources]
-    result = client.chat(settings.large_model, build_messages(question, sources), temperature=0.0)
+    hits = hits + neighbors(store, hits, settings)
+    sources = source_list(hits, settings)
+    messages = build_messages(question, sources, settings.context_heading_levels)
+    result = client.chat(settings.large_model, messages, temperature=0.0)
     usage = Usage(input_tokens=result.input_tokens, output_tokens=result.output_tokens)
     text = result.text.strip()
     if NO_ANSWER in text:

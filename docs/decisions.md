@@ -512,6 +512,18 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D52. Tolerate wrong structure: send neighbours, shorten heading labels
+- **Status:** Decided (both). Proposed (3 results, 2 levels).
+- **Decision:** The model also gets the passage before and after each of the top 3 results, from the same file. A passage's label is the document title plus its nearest 2 headings.
+- **Why:** Headings cannot be read reliably from every PDF, above all without an outline. Limiting the damage is cheaper than covering every layout.
+- **Rejected:** Perfecting heading detection (no end to it). Neighbours for all 8 results (about three times the text). No headings in the label (loses useful context).
+- **Cost:** More input tokens per answer, up to 6 extra passages. Neighbours do not change which passages search picks. Useful context from higher headings is lost. Files already indexed must be ingested again.
+- **Tested (2026-12-20):** unit tests; keyword scores on the six sets unchanged (55 of 58, same ranks). On the project manual with the outline off, the stray heading fell from 1,507 passage labels to 320. On one addendum it stayed at 371, because the stray heading is one of the nearest two. **Not tested:** whether answers improve with neighbours, and combined search with the shorter labels (both need paid model calls).
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
 ## Open questions
 
 1. **Wrong answer or unnecessary refusal: which is worse?** Assumed "wrong answer is worse" for both scenarios. Insurance may deserve a looser answer because an adjuster reviews every result.

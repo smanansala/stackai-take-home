@@ -51,6 +51,8 @@ class Settings(BaseModel):
     retrieval_mode: Literal["keywords", "embeddings", "hybrid"] = "hybrid"
     refuse_similarity: float = 0.5
     refuse_keyword_coverage: float = 0.5
+    neighbor_sources: int = Field(3, ge=0)  # D52: top results whose neighbouring passages the model also gets
+    context_heading_levels: int = Field(2, ge=0)  # D52: nearest headings put in a passage's label; 0 is all
     answer_sources: int = 8
     max_upload_mb: float = Field(50.0, gt=0)
     history_turns: int = Field(6, ge=0)

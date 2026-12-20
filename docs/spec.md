@@ -323,6 +323,11 @@ The table finder needs column borders, so a table drawn with horizontal lines on
 
 **Risks.** An outline can be wrong or coarse. Files with no outline still have the fault. Files already indexed must be removed and ingested again.
 
+### Tolerating imperfect structure (2026-12-20)
+Headings will sometimes be wrong, most often in files without an outline, so two things limit the damage instead of trying to read every layout.
+1. **Neighbours.** For the top `neighbor_sources` (3; 0 is off) results, the passage before and after from the same file are also given to the model, and listed in `retrieved` marked `neighbor`, after the search results. They do not change which passages search picks, or the refusal check.
+2. **Short heading labels.** The label indexed with a passage, and shown to the model, is the document title plus the nearest `context_heading_levels` (2; 0 is all) headings. A wrong heading far up then stops reaching hundreds of passages. `heading_path` in responses stays complete. Files already indexed must be ingested again.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

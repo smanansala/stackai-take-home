@@ -1,6 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.answer import neighbors
+from app.chunking import Chunk, context_prefix
+from app.store import Store
 from app.answer import NO_ANSWER, build_messages, cited_numbers, clean_answer, evidence_note, keyword_coverage
 from app.main import create_app
 from app.mistral import FakeMistral, MistralError
@@ -139,3 +142,20 @@ def test_two_chunks_on_one_page_give_one_citation(tmp_path):
     r = api.post("/query", json={"question": "automobile liability limit accident"}).json()
     keys = [(c["file"], c["page_start"], c["page_end"]) for c in r["citations"]]
     assert len(keys) == len(set(keys))
+
+
+def test_neighbors_of_the_top_results_come_from_the_same_file_only(tmp_path):
+    s = Settings(neighbor_sources=1)
+    store = Store(str(tmp_path), s)
+    for name in ("a.pdf", "b.pdf"):
+        chunks = [Chunk(file=name, chunk_index=i, text=f"{name} {i}", context="", page_start=1, page_end=1,
+                        heading_path=[], kind="text", ocr=False, ingested_at="2026-12-20") for i in range(4)]
+        store.replace_file(name, {}, chunks)
+    hit = RetrievedChunk(file="b.pdf", page_start=1, page_end=1, text="b.pdf 0", chunk_index=0)
+    assert [(n.file, n.chunk_index, n.neighbor) for n in neighbors(store, [hit], s)] == [("b.pdf", 1, True)]
+    assert neighbors(store, [hit], Settings(neighbor_sources=0)) == []
+
+
+def test_only_the_nearest_headings_label_a_passage():
+    assert context_prefix("Manual", ["Stray", "Section 5", "Part 2"], 2) == "Manual > Section 5 > Part 2"
+    assert context_prefix("Manual", ["Stray", "Part 2"], 0) == "Manual > Stray > Part 2"
