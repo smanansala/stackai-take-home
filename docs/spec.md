@@ -261,6 +261,7 @@ The spec's requirements are built in small phases. Each phase ends with passing 
 | --- | --- | --- | --- |
 | 1 | Skeleton: FastAPI app, settings file, request and response models that match the harness contract | F12 (models), F15 | App starts, `/health` and `/docs` work, tests pass |
 | 2 | Extraction and chunking, no model calls | F2 | The construction and insurance corpora chunk cleanly; chunking tests pass |
+| 2b | Harder test corpora ("v2"): six invented PDFs modelled on the layouts of real public documents (guide specification, safety Q&A booklet, rule text, two-column policy form in two editions, commentary, consumer handout), golden sets `construction_v2` and `insurance_v2`, and chunking tests for every layout failure they expose | F2 | `harness.py validate` passes for both v2 sets; each known extraction defect has a failing-then-fixed test |
 | 3 | BM25 index on disk, `/ingest`, keyword-only `/query` with `retrieval_only` | F1, F14, part of F5 | Harness `--retrieval-only` run beats the `baseline` adapter on hit@1 |
 | 4 | Embeddings (batched, cached), cosine search, reciprocal rank fusion | F5 | Harness compares keywords, embeddings and hybrid |
 | 5 | Generation with numbered sources and citations; full `/query` response | F8, F12 | First end-to-end harness report on the dev split |
@@ -308,3 +309,24 @@ These are the questions a reviewer is likely to ask. Each needs an answer from y
 | Two scenarios double the test-building work | Less time for the pipeline itself | One generator script and one scoring script, with scenario content and settings in separate files; build scenario A fully first |
 | Slow ingestion at the 1,000-file cap | Uploads time out or stall on API rate limits | Embed in batches with retry and backoff; report per-file progress; keep finished files if a run fails; time a 1,000-file run before the demo |
 | OCR misreads a code or amount | A wrong value is cited as if it were exact | Mark OCR chunks and show it in the citation; flag low-confidence pages; never edit tokens containing digits; include an OCR page in the test set |
+
+### Phase 2b: harder corpora (v2)
+
+**Why.** The first corpora are clean: one column, real headings, simple tables. Real documents are not. Profiling seven real public PDFs showed list labels on their own lines, three-column dense text, alternating footers, mixed type sizes inside one column, pages with no text, and printed page numbers that differ from the PDF page index. Phase 2 passed on the clean corpora and fails on these.
+
+**Rule.** The real files are never part of the corpus. Every v2 document is generated, invented text only, and copies a *layout*, not content. Each page carries the same "Synthetic test document, not real" footer as v1.
+
+**Layout features, by document** (each feature has a golden question or a chunking test):
+
+| Document | Layout features |
+| --- | --- |
+| Guide specification (construction) | Monospaced text, asterisk NOTE banners, bracketed options with blanks, lettered lists, dual imperial and metric values, reference lists laid out as wide tables, three-page contents list, "SECTION n Page n" footer |
+| Safety Q&A booklet (construction) | Cover image, bold question headings, bullets with bold citation tags, a checkbox form page, a diagram page with floating labels, a directory, a running header that alternates left and right, one scanned page |
+| Rule text (construction) | Display-font cover, centered underlined headings, run-in bold italic paragraph labels, a three-column 8 pt appendix (reading order) |
+| Policy form, two editions (insurance) | Two columns, cover and blank and back pages with no text, printed "PAGE n OF N" that differs from the PDF page index, key sentences set large and bold in mid-column, large-type pages, bold run-in defined terms; the editions differ in planted facts |
+| Commentary (insurance) | Form text restated with commentary between, shaded definition box, alternating footers, cover photo, wording that differs from the form |
+| Consumer handout (insurance) | Shaded-header tables with X marks, footnotes with superscripts, italic headings, date and page footer, one scanned page |
+
+**Files.** `eval/generate_corpus_v2.py` (with `eval/corpus_v2/` helper modules) writes `eval/corpus/construction_v2/`, `eval/corpus/insurance_v2/` and `eval/corpus/MANIFEST_v2.json`. Golden sets are `eval/golden/construction_v2.json` and `insurance_v2.json`. v1 files are not touched. `harness.py` takes any scenario that has a golden file.
+
+**Order.** Generate, validate, run the phase 2 chunker, record each failure as a test marked as a known defect, then fix one defect per commit (decision-log entries D27 onward).
