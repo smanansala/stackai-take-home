@@ -1,9 +1,13 @@
 """FastAPI app. Endpoints are added phase by phase (see docs/spec.md, Build phases)."""
 from __future__ import annotations
 
+import json
+import logging
 import time
+from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from .ingest import ingest_pdf
 from .models import IngestResponse, QueryRequest, QueryResponse
@@ -14,6 +18,8 @@ from .settings import Settings, load_settings
 from .store import Store
 
 VERSION = "0.1.0"
+PAGE = Path(__file__).parent / "static" / "index.html"
+log = logging.getLogger("rag")
 
 
 _AUTO = object()
@@ -30,14 +36,30 @@ def create_app(settings: Settings | None = None, mistral: Mistral | None | objec
     app.state.mistral = make_client(app.state.settings) if mistral is _AUTO else mistral
     app.state.store = Store.load(app.state.settings.data_dir, app.state.settings)
 
+    @app.get("/", include_in_schema=False)
+    def page() -> FileResponse:
+        return FileResponse(PAGE, media_type="text/html")
+
+    @app.get("/documents")
+    def documents() -> dict:
+        store = app.state.store
+        return {"files": [{"file": name, "pages": rec.get("pages", 0), "chunks": rec.get("chunks", 0),
+                           "ocr_pages": rec.get("ocr_pages", 0), "ingested_at": rec.get("ingested_at")}
+                          for name, rec in sorted(store.files.items())],
+                "chunks": len(store.chunks), "embedded_chunks": store.embedded_count()}
+
     @app.post("/ingest", response_model=IngestResponse)
     async def ingest(files: list[UploadFile] = File(...)) -> IngestResponse:
         store, settings = app.state.store, app.state.settings
         statuses = []
+        started = time.perf_counter()
         for upload in files:
             data = await upload.read()
             statuses.append(ingest_pdf(store, upload.filename or "unnamed.pdf", data, settings))
         store.commit(app.state.mistral)
+        log.info(json.dumps({"event": "ingest", "files": len(statuses), "failed": sum(s.status != "ok" for s in statuses),
+                             "chunks": len(store.chunks), "embedded": store.embedded_count(),
+                             "ms": round((time.perf_counter() - started) * 1000)}))
         warnings = []
         if app.state.mistral is None:
             warnings.append("MISTRAL_API_KEY is not set: chunks are indexed for keyword search only")
@@ -62,6 +84,11 @@ def create_app(settings: Settings | None = None, mistral: Mistral | None | objec
             except MistralError as exc:
                 raise HTTPException(status_code=502, detail=f"The language model call failed: {exc}")
         response.latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        log.info(json.dumps({"event": "query", "question": request.question[:300], "intent": response.intent,
+                             "refused": response.refused, "reason": response.refusal_reason,
+                             "citations": len(response.citations), "retrieved": len(response.retrieved),
+                             "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
+                             "notes": response.notes, "ms": response.latency_ms}))
         return response
 
     return app

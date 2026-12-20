@@ -364,6 +364,13 @@ Numbers are never reused or renumbered.
 - **Why:** The retrieval keeps near-duplicate chunks of different editions (D18), so both values reach the model. Detecting disagreement in code would need claim extraction.
 - **Cost:** Depends on the model following the instruction. Check with the harness conflict questions on a real run.
 
+### D40. The chat page is one static file served by the app
+- **Status:** Accepted for the code; not yet looked at in a browser
+- **Decision:** `app/static/index.html`, plain HTML, CSS and JavaScript with no build step and no libraries, served at `/`. It uploads PDFs (drag and drop or picker) and shows per-file results and warnings, lists documents (`GET /documents`), and shows chat with clickable citations that open the cited passage. Chat history (last 12 turns) is kept in the page and sent with each question. All text from the server is inserted as text, never as HTML.
+- **Why:** The brief asks for a prototype that can be tried; a build toolchain would be more than this needs.
+- **Cost:** No login, no streaming (the answer appears when complete), history lost on reload. Tests check that the page is served, that every element the script looks up exists, that it only calls real endpoints, that the script parses (Node), and the log lines. Layout and behaviour are unverified until opened in a browser.
+- **Logging:** each `/ingest` and `/query` writes one JSON line to the `rag` logger (question, intent, refused, counts, tokens, notes, milliseconds). The question text is logged, so treat the log as containing document-related data.
+
 ---
 
 ## Open questions

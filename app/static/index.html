@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Q&amp;A</title>
+<style>
+  :root { --ink:#1d2330; --muted:#667085; --line:#d9dee7; --bg:#f6f7f9; --accent:#2f5bd3; --warn:#9a5b00; --err:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; }
+  aside { width:300px; border-right:1px solid var(--line); background:#fff; padding:16px; overflow:auto; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  h1 { font-size:16px; margin:0 0 12px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:18px 0 6px; }
+  #drop { border:1px dashed var(--line); border-radius:8px; padding:12px; text-align:center; color:var(--muted); }
+  #drop.over { border-color:var(--accent); color:var(--accent); }
+  button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  ul { list-style:none; margin:0; padding:0; }
+  li.file { padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; word-break:break-all; }
+  .small { font-size:12px; color:var(--muted); }
+  .ok { color:#067647; } .err { color:var(--err); } .warn { color:var(--warn); }
+  #log { flex:1; overflow:auto; padding:20px; }
+  .msg { max-width:760px; margin:0 auto 16px; }
+  .who { font-size:12px; color:var(--muted); margin-bottom:2px; }
+  .bubble { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 14px; white-space:pre-wrap; }
+  .user .bubble { background:#eef2fd; border-color:#cfd9f6; }
+  .refused .bubble { border-color:#f1c987; background:#fffaf0; }
+  .cites { margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
+  .cite { font-size:12px; padding:2px 8px; border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:12px; }
+  .cite.on { background:var(--accent); color:#fff; }
+  .source { margin-top:8px; border-left:3px solid var(--accent); padding:6px 10px; background:#fff; font-size:13px; white-space:pre-wrap; max-height:260px; overflow:auto; }
+  .note { font-size:12px; margin-top:4px; }
+  form { border-top:1px solid var(--line); background:#fff; padding:12px 20px; display:flex; gap:8px; }
+  textarea { flex:1; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; resize:none; height:44px; }
+  @media (max-width:760px) { body { flex-direction:column; height:auto; } aside { width:auto; border-right:0; border-bottom:1px solid var(--line); } main { height:80vh; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Document Q&amp;A</h1>
+  <div id="drop">Drop PDFs here or<br><button id="pick" type="button">Choose files</button>
+    <input id="files" type="file" accept="application/pdf,.pdf" multiple hidden></div>
+  <div id="status" class="small" role="status" aria-live="polite"></div>
+  <h2>Documents</h2>
+  <ul id="docs"><li class="small">None yet.</li></ul>
+</aside>
+<main>
+  <div id="log" aria-live="polite"></div>
+  <form id="ask">
+    <textarea id="q" placeholder="Ask a question about the documents" aria-label="Question" required></textarea>
+    <button class="primary" id="send" type="submit">Ask</button>
+  </form>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const history = [];
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;   // text only: answers and file names are untrusted text
+  return e;
+}
+
+async function api(path, options) {
+  const r = await fetch(path, options);
+  let body = null;
+  try { body = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok) throw new Error((body && body.detail) ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)) : r.status + " " + r.statusText);
+  return body;
+}
+
+async function refreshDocs() {
+  const list = $("docs");
+  try {
+    const data = await api("/documents");
+    list.replaceChildren();
+    if (!data.files.length) { list.append(el("li", "small", "None yet.")); return; }
+    for (const f of data.files) {
+      const li = el("li", "file");
+      li.append(el("div", "", f.file));
+      li.append(el("div", "small", f.pages + " pages, " + f.chunks + " passages" + (f.ocr_pages ? ", " + f.ocr_pages + " scanned" : "") + ", added " + (f.ingested_at || "?")));
+      list.append(li);
+    }
+  } catch (e) { list.replaceChildren(el("li", "err small", "Could not load the list: " + e.message)); }
+}
+
+async function upload(fileList) {
+  const pdfs = Array.from(fileList).filter((f) => /\.pdf$/i.test(f.name));
+  const status = $("status");
+  status.replaceChildren();
+  if (!pdfs.length) { status.append(el("div", "err", "Only PDF files can be added.")); return; }
+  const form = new FormData();
+  for (const f of pdfs) form.append("files", f, f.name);
+  status.append(el("div", "", "Reading " + pdfs.length + " file(s)..."));
+  try {
+    const res = await api("/ingest", { method: "POST", body: form });
+    status.replaceChildren();
+    for (const f of res.files) {
+      const bad = f.status !== "ok";
+      let line = f.file + ": " + (bad ? "failed: " + f.error : f.pages + " pages, " + f.chunks + " passages");
+      if (f.ocr_pages) line += ", " + f.ocr_pages + " scanned page(s) read with OCR";
+      if (f.unreadable_pages && f.unreadable_pages.length) line += ", unreadable pages " + f.unreadable_pages.join(", ");
+      status.append(el("div", bad ? "err" : "ok", line));
+    }
+    for (const w of res.warnings || []) status.append(el("div", "warn", w));
+    status.append(el("div", "", res.embedded_chunks + " of " + res.total_chunks + " passages ready for meaning-based search."));
+  } catch (e) { status.replaceChildren(el("div", "err", "Upload failed: " + e.message)); }
+  refreshDocs();
+}
+
+function addMessage(role, text, extra) {
+  const m = el("div", "msg " + role + ((extra && extra.refused) ? " refused" : ""));
+  m.append(el("div", "who", role === "user" ? "You" : "Assistant"));
+  m.append(el("div", "bubble", text));
+  $("log").append(m);
+  $("log").scrollTop = $("log").scrollHeight;
+  return m;
+}
+
+function pageLabel(c) { return c.page_start === c.page_end ? "p. " + c.page_start : "pp. " + c.page_start + "-" + c.page_end; }
+
+function showSource(message, c, retrieved, button) {
+  const old = message.querySelector(".source");
+  if (old) old.remove();
+  message.querySelectorAll(".cite.on").forEach((b) => b.classList.remove("on"));
+  if (old && old.dataset.key === button.dataset.key) return;   // second click closes it
+  button.classList.add("on");
+  const hit = retrieved.find((h) => h.file === c.file && h.page_start === c.page_start && h.page_end === c.page_end);
+  const box = el("div", "source", hit ? hit.text : "The passage is not available.");
+  box.dataset.key = button.dataset.key;
+  const where = (hit && hit.heading_path && hit.heading_path.length) ? hit.heading_path.join(" > ") + "\n\n" : "";
+  box.textContent = where + box.textContent;
+  message.append(box);
+}
+
+function addCitations(message, res) {
+  if (!res.citations.length) return;
+  const row = el("div", "cites");
+  res.citations.forEach((c, i) => {
+    const b = el("button", "cite", "[" + (i + 1) + "] " + c.file + ", " + pageLabel(c) + (c.ocr ? " (scanned)" : ""));
+    b.type = "button";
+    b.title = c.ingested_at ? "Document added " + c.ingested_at : "";
+    b.dataset.key = c.file + "|" + c.page_start + "|" + c.page_end;
+    b.addEventListener("click", () => showSource(message, c, res.retrieved, b));
+    row.append(b);
+  });
+  message.append(row);
+}
+
+$("ask").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  $("q").value = "";
+  $("send").disabled = true;
+  addMessage("user", q);
+  const wait = addMessage("assistant", "Thinking...");
+  try {
+    const res = await api("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ question: q, history: history.slice(-12) }) });
+    wait.remove();
+    const m = addMessage("assistant", res.answer, res);
+    addCitations(m, res);
+    for (const n of res.notes || []) m.append(el("div", "note small", n));
+    if (res.unsupported_claims && res.unsupported_claims.length)
+      m.append(el("div", "note warn", "Not found in the sources: " + res.unsupported_claims.join("; ")));
+    history.push({ role: "user", content: q }, { role: "assistant", content: res.answer });
+  } catch (e) {
+    wait.remove();
+    addMessage("assistant", "Something went wrong: " + e.message, { refused: true });
+  } finally { $("send").disabled = false; $("q").focus(); }
+});
+$("q").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("ask").requestSubmit(); } });
+$("pick").addEventListener("click", () => $("files").click());
+$("files").addEventListener("change", (ev) => { upload(ev.target.files); ev.target.value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (ev) => upload(ev.dataTransfer.files));
+refreshDocs();
+</script>
+</body>
+</html>

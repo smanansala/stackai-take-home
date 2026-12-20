@@ -385,3 +385,6 @@ Built `app/answer.py` and the full `/query`: refusal check (similarity, or weigh
 
 ### Phase 6 results (2026-12-20)
 Built `app/guard.py` (intent, rewrite, policy, evidence check) and `app/pipeline.py` (route, search, answer, check, usage summed over up to three calls). 236 tests pass; four deliberate breaks caught. Not verified with a real model: classification quality, rewrite quality, the evidence check's miss rate, conflict wording (D39).
+
+### Phase 7 results (2026-12-20)
+Built `app/static/index.html`, `GET /` and `GET /documents`, and per-request JSON logging (D40). 243 tests pass. The page has not been opened in a browser from here: do that first thing (`uvicorn app.main:app`, then open http://localhost:8000).
