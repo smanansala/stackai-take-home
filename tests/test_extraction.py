@@ -253,3 +253,50 @@ def test_a_margin_line_on_only_a_few_pages_is_kept():
             page.insert_text((72, 825), "Continued on the next sheet", fontsize=8)
     doc = extract_pdf(pdf.tobytes(), "t.pdf", SETTINGS)
     assert "Continued on the next sheet" in " ".join(i.text for i in doc.items)
+
+
+# ---------------------------------------------------------------- D27: columns of running text
+def columns_pdf(rows):
+    """rows: a list of rows, each a list of (x, text). Each cell is drawn as its own string, row by row."""
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    for r, cells in enumerate(rows):
+        for x, text in cells:
+            page.insert_text((x, 100 + r * 12), text, fontsize=9, fontname="helv")
+    page.insert_text((72, 825), "Footer text", fontsize=8)
+    data = pdf.tobytes()
+    pdf.close()
+    return data
+
+
+def test_two_columns_written_row_by_row_are_read_down_each_column():
+    left = [f"left column line {i} has several plain words in it" for i in range(14)]
+    right = [f"right column line {i} has several plain words in it" for i in range(14)]
+    rows = [[(72, l), (320, r)] for l, r in zip(left, right)]
+    doc = extract_pdf(columns_pdf(rows), "t.pdf", SETTINGS)
+    text = " ".join(i.text for i in doc.items)
+    assert text.index("left column line 13") < text.index("right column line 0")
+    assert "left column line 3 has several plain words in it left column line 4" in text
+
+
+def test_a_borderless_table_of_short_cells_is_read_across_each_row():
+    rows = [[(72, "Kestrel"), (150, "Kestrel Labor Safety Office"), (420, "(555) 010-0142")],
+            [(72, "Marlow"), (150, "Marlow Workplace Standards"), (420, "(555) 010-0177")]] * 4
+    doc = extract_pdf(columns_pdf(rows), "t.pdf", SETTINGS)
+    text = " ".join(i.text for i in doc.items)
+    assert "Kestrel Kestrel Labor Safety Office (555) 010-0142" in text
+
+
+def test_a_label_column_beside_running_text_is_not_a_column():
+    rows = [[(72, f"{chr(97 + i)}."), (110, f"item {i} of the list is a sentence with enough words in it")] for i in range(10)]
+    doc = extract_pdf(columns_pdf(rows), "t.pdf", SETTINGS)
+    text = " ".join(i.text for i in doc.items)
+    assert "a. item 0 of the list" in text
+
+
+def test_a_full_width_line_splits_the_page_into_stretches():
+    cells = lambda i: [(72, f"upper left {i} has several plain words in it"), (320, f"upper right {i} has several plain words in it")]
+    rows = [cells(i) for i in range(6)] + [[(72, "A full width line that crosses both columns of the page entirely here")]]
+    rows += [[(72, f"lower left {i} has several plain words in it"), (320, f"lower right {i} has several plain words in it")] for i in range(6)]
+    text = " ".join(i.text for i in extract_pdf(columns_pdf(rows), "t.pdf", SETTINGS).items)
+    assert text.index("upper right 5") < text.index("A full width line") < text.index("lower left 0")

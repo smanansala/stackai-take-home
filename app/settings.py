@@ -26,6 +26,9 @@ class Settings(BaseModel):
     paragraph_gap_ratio: float = Field(1.5, gt=0)
     heading_sentence_min_words: int = Field(8, gt=1)
     body_size_min_chars: int = Field(200, ge=0)
+    column_gap_ems: float = Field(0.6, gt=0)  # a gap between two spans wider than this many font sizes starts a segment
+    column_min_gutter: float = Field(3.0, gt=0)  # points of empty space that separate two columns
+    column_min_words: float = Field(4.0, gt=0)  # average words per line a band needs to count as running text
 
     # OCR (D10): a page below ocr_min_chars has no text layer
     ocr_min_chars: int = Field(20, ge=0)

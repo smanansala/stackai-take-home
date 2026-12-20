@@ -157,13 +157,15 @@ Numbers are never reused or renumbered.
   - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
 
 ### D27. Read multi-column pages column by column
-- **Status:** Proposed
-- **Decision:** Split a text line into segments where the horizontal gap between spans is wider than a setting (`column_gap_chars` times the font size). On a page where the segments fall into two or more vertical bands separated by a gutter that no line crosses, read each band top to bottom, left to right. Lines that span the page width (titles, banners) split the page into stretches, and each stretch is read the same way.
+- **Status:** Accepted
+- **Decision:** Split a text line into segments where the gap between two spans is wider than `column_gap_ems` times the font size. On a page where the segments fall into two or more vertical bands separated by a gutter (at least `column_min_gutter` points wide, crossed by at most 2 percent of the segments), read each band top to bottom, left to right. A band counts only if it is at least 15 percent of the page wide, holds at least four segments and averages at least `column_min_words` words a segment. Lines that span the page width (titles, banners) split the page into stretches, and each stretch is read the same way.
 - **Why:** Real documents, such as a three-column rule appendix, write their text row by row, so PyMuPDF reports one "line" holding a row from every column and the chunks mix three entries (test `test_three_column_entry_is_read_down_the_column`).
 - **Rejected:** Trusting the order the PDF stores (it is row by row in exactly the files that need this). A layout model (slow, a new dependency).
-- **Cost:** A heuristic that misreads tables drawn without borders, and a page with a ragged gutter. Tables PyMuPDF finds are still read as tables.
+- **Cost:** A heuristic. The words-per-segment test keeps borderless tables with short cells and label columns from being read as columns, but a table whose cells hold full sentences would be read down its columns. A column whose text overlaps its neighbour by more than 2 percent of the lines is not split. Tables PyMuPDF finds are still read as tables.
+- **Tested:** 2026-12-20. The generated rule text writes its glossary row by row, as the real rule document does; its entries (Type IB, 250 pounds) now come out whole. Unit tests: two columns written row by row, a borderless table of short cells, a label column beside running text, and a full-width line between two stretches of columns. With column reading switched off the first and last of these fail. The 3-column file in the real set was not re-checked yet.
 - **History:**
   - 2026-12-20: proposed. Evidence: `tests/test_corpus_v2.py` (rule text, appendix A).
+  - 2026-12-20: built (`column_order`, settings `column_gap_ems`, `column_min_gutter`, `column_min_words`) and accepted on the generated corpora. The first version required a completely empty gutter and failed on the generated file because PyMuPDF reports base-14 font text slightly wider than it is drawn; the 2 percent tolerance fixed that.
 
 ### D28. Drop decoration lines
 - **Status:** Accepted

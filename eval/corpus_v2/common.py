@@ -32,7 +32,7 @@ class Doc:
 
     def __init__(self, path, layout, project):
         self.path = str(path)
-        self.c = canvas.Canvas(self.path, pagesize=letter)
+        self.c = canvas.Canvas(self.path, pagesize=letter, invariant=1)
         self.layout, self.project = layout, project
         self.page = 0
         self.frames, self.col, self.y = [], 0, 0

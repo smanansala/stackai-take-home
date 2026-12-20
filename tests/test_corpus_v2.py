@@ -124,12 +124,10 @@ def test_guide_footer_and_running_header_do_not_leak():
 
 
 # ---------------------------------------------------------------- layouts that need more than line order
-@defect("D27: three-column text is read line by line across columns")
 def test_three_column_entry_is_read_down_the_column():
     assert with_phrases("con", RULE, "Type IB ladder", "rated for a working load of 250 pounds")
 
 
-@defect("D27: three-column text is read line by line across columns")
 def test_three_column_clause_stays_whole():
     assert with_phrases("con", RULE, "not accepted for masonry or roofing crews")
 

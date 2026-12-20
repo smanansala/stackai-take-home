@@ -349,7 +349,7 @@ def rule(path):
         doc.c.drawCentredString(W / 2, 40, f"Ladder and Platform Standard - Page {n}")
         doc.footer_notice(y=24)
         if getattr(doc, "mode", "") == "appendix":
-            return columns(3, top=H - 60, bottom=56, gutter=5)
+            return columns(3, top=H - 60, bottom=56, gutter=14)
         return one_column(top=H - 60, bottom=56)
 
     d = Doc(path, layout, PROJECT)

@@ -29,6 +29,8 @@ class Line:
     y0: float
     page: int
     sentence: bool = False  # part of a complete sentence set in large or bold type (D31)
+    x0: float = 0.0
+    x1: float = 0.0
 
 
 @dataclass
@@ -98,9 +100,85 @@ def find_tables(page: pymupdf.Page) -> list[TableBox]:
     return boxes
 
 
-def read_lines(page: pymupdf.Page, tables: list[TableBox]) -> list[Line]:
-    """Text lines outside tables, in the order PyMuPDF reports them."""
-    lines = []
+def _split_spans(spans: list[dict], settings: Settings) -> list[list[dict]]:
+    """Group the spans of one line into segments: a wide gap between spans starts a new segment (D27)."""
+    groups: list[list[dict]] = [[spans[0]]]
+    for prev, span in zip(spans, spans[1:]):
+        if span["bbox"][0] - prev["bbox"][2] > settings.column_gap_ems * max(prev["size"], span["size"]):
+            groups.append([])
+        groups[-1].append(span)
+    return groups
+
+
+def column_order(segments: list[Line], page_width: float, settings: Settings) -> list[Line] | None:
+    """Reorder text segments column by column when the page has two or more columns of running text (D27).
+
+    Columns are found from vertical gutters that no narrow segment crosses. A band counts only if it is wide,
+    has many segments, and averages several words per segment, so a label column or a borderless table is not
+    read as a column. Segments that span the page split it into stretches, each read column by column.
+    Returns None when the page is not multi-column."""
+    wide_limit = 0.6 * page_width
+    narrow = [s for s in segments if s.x1 - s.x0 <= wide_limit]
+    if len(narrow) < 8:
+        return None
+    lo = min(s.x0 for s in narrow)
+    count = [0] * (int((max(s.x1 for s in narrow) - lo) * 2) + 2)  # half-point steps
+    for s in narrow:
+        for x in range(int((s.x0 - lo) * 2), int((s.x1 - lo) * 2) + 1):
+            count[x] += 1
+    stray = int(0.02 * len(narrow))  # a few segments may overshoot their column (font metrics)
+    covered = [n > stray for n in count]
+    cuts, run = [], 0
+    for i, c in enumerate(covered):
+        run = 0 if c else run + 1
+        if not c and (i + 1 == len(covered) or covered[i + 1]) and run / 2 >= settings.column_min_gutter:
+            cuts.append(lo + (i - run / 2) / 2)  # the middle of the gap
+    edges = [float("-inf")] + cuts + [float("inf")]
+    bands = list(zip(edges, edges[1:]))
+    members: list[list[Line]] = [[] for _ in bands]
+    for s in narrow:
+        centre = (s.x0 + s.x1) / 2
+        for k, (a, b) in enumerate(bands):
+            if a <= centre < b:
+                members[k].append(s)
+    good = [
+        k for k, m in enumerate(members)
+        if len(m) >= 4
+        and max(s.x1 for s in m) - min(s.x0 for s in m) >= 0.15 * page_width
+        and sum(len(s.text.split()) for s in m) / len(m) >= settings.column_min_words
+    ]
+    if len(good) < 2:
+        return None
+    first, last = good[0], good[-1]
+    band_of = {}
+    for k in range(first, last + 1):  # bands between the outer two are columns too, when they are good
+        if k in good:
+            for s in members[k]:
+                band_of[id(s)] = k
+    out: list[Line] = []
+    stretch: dict[int, list[Line]] = {}
+
+    def flush() -> None:
+        for k in sorted(stretch):
+            out.extend(sorted(stretch[k], key=lambda s: s.y0))
+        stretch.clear()
+
+    for s in sorted(segments, key=lambda s: (s.y0, s.x0)):
+        k = band_of.get(id(s))
+        if k is None:
+            flush()
+            out.append(s)
+        else:
+            stretch.setdefault(k, []).append(s)
+    flush()
+    return out
+
+
+def read_lines(page: pymupdf.Page, tables: list[TableBox], settings: Settings) -> list[Line]:
+    """Text lines outside tables. Single-column pages keep the order PyMuPDF reports; pages with columns of
+    running text are read column by column (D27)."""
+    lines: list[Line] = []
+    segments: list[Line] = []
     for block in page.get_text("dict")["blocks"]:
         if block.get("type") != 0:
             continue
@@ -115,9 +193,18 @@ def read_lines(page: pymupdf.Page, tables: list[TableBox]) -> list[Line]:
             if not any(ch.isalnum() for ch in text):
                 continue  # a rule or a row of asterisks (D28)
             lines.append(
-                Line(text, max(s["size"] for s in spans), all(_is_bold(s) for s in spans), y0, page.number + 1)
+                Line(text, max(s["size"] for s in spans), all(_is_bold(s) for s in spans), y0, page.number + 1,
+                     x0=x0, x1=x1)
             )
-    return lines
+            for group in _split_spans(spans, settings):
+                seg_text = re.sub(r"\s+", " ", "".join(s["text"] for s in group)).strip()
+                if any(ch.isalnum() for ch in seg_text):
+                    segments.append(
+                        Line(seg_text, max(s["size"] for s in group), all(_is_bold(s) for s in group), y0,
+                             page.number + 1, x0=group[0]["bbox"][0], x1=group[-1]["bbox"][2])
+                    )
+    ordered = column_order(segments, page.rect.width, settings)
+    return ordered if ordered is not None else lines
 
 
 # ---------------------------------------------------- headers, footers, body size
@@ -359,7 +446,7 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         raise ExtractionError(f"Cannot open {name} as a PDF: {exc}") from exc
     with pdf:
         tables = [find_tables(p) for p in pdf]
-        raw = [read_lines(p, t) for p, t in zip(pdf, tables)]
+        raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
     drop = repeated_keys(raw, heights, settings)
     pages = [
