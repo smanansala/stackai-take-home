@@ -100,11 +100,14 @@ Numbers are never reused or renumbered.
 - **Cost:** AGPL means that distributing the code or running it as a network service requires offering the source under a compatible license. A public repo for the take-home meets that. It would matter if the project became closed-source and hosted.
 
 ### D10. OCR only on pages with no text, using Tesseract
-- **Status:** Decided (the idea). Proposed (the engine and thresholds).
+- **Status:** Decided (the idea and the engine). Proposed (the thresholds).
 - **Decision:** A page with fewer than about 20 characters is rendered to an image at about 300 DPI and read with Tesseract. A page below an average confidence of about 60 is flagged as unreadable and not searched. OCR chunks carry an `ocr` flag, and citations show it.
 - **Why:** Scanned pages would otherwise be invisible to search. Real text is exact, so OCR is only used where needed. Tesseract is free and local, which fits the free-tools preference and keeps documents on the machine.
 - **Rejected:** OCR on every page (slower, and can misread codes). Skipping scanned pages entirely. A hosted OCR such as Mistral's (better on tables, but costs per page, so it is the upgrade path).
 - **Cost:** OCR can misread characters (an O for a 0, an l for a 1), takes seconds per page, and Tesseract is a system program that needs its own install step. Text cleanup never edits tokens containing digits. Thresholds are guesses to tune on real scanned pages.
+- **Tested (2026-12-20):** I ran into pages we could not parse. On a Mac without Tesseract, the scanned pages had no text to extract, so they were reported as unreadable: harness validation found 4 problems and 4 scanned-page questions failed (keyword search passed 42 of 47). With Tesseract 5.5.6 installed, the same code and questions validated cleanly and passed 46 of 47; the one remaining failure (I01) is not a scanned page. All on the synthetic corpora, so accuracy on real scans is still untested.
+- **History:**
+  - 2026-12-20: the engine was Proposed; now Decided because of the result above.
 
 ---
 
