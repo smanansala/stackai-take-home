@@ -228,14 +228,17 @@ Numbers are never reused or renumbered.
 
 ### D33. Tokenizer keeps codes whole and adds their parts
 - **Status:** Accepted
-- **Decision:** Lowercase; a term is letters and digits with optional inner `-`, `.`, `/` or `,`, kept whole, plus the parts of any term that has separators. Commas inside numbers and a leading `$` are dropped. No stemming or stop words yet.
+- **Decision:** Lowercase; a term is letters and digits with optional inner `-`, `.`, `/` or `,`, kept whole, plus the parts of any term that has separators. Commas inside numbers and a leading `$` are dropped. Words of letters only, longer than three, are reduced to a rough stem (plural, "-ing", "-ed", doubled final consonant, final "e"). Anything with a digit stays exact. No stop words. The index records the tokenizer version and is rebuilt when it differs.
 - **Why:** The questions turn on exact strings: form numbers, standard designations, amounts. Keeping the whole term matches them exactly, and the parts still let a query for `C143` find `HPS-C143`. Nothing here depends on a document type (D1).
-- **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). Stemming from the start (adds a rule that needs evidence).
-- **Cost:** Some noise from extra part terms. Plurals do not match singulars until stemming is tried.
+- **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). No stemming (the first version; it cost a real answer, see History). A stemming library (the rules are short, and a library invites the question of whether it counts as a search library).
+- **Cost:** English endings only. Some unrelated words will share a stem, and irregular forms ("paid", "pay") still do not match. Noise from extra part terms.
 - **Tested:** 2026-12-20. Unit tests for codes, amounts, dates, list commas and soft hyphens. Keyword-only retrieval with it finds the gold page in the top 8 for 91 to 100 percent of answerable questions on the four sets. Paraphrase questions rank lower (stemming and embeddings are the open levers).
+- **Tested (2026-12-20, real document):** the lack of stemming costs answers. For "What is my deductible?" the table headed "Deductibles" ranks 47th by keywords and 2nd by embeddings, so the combined rank is 11th, outside the top 8, and the question is refused. Asked with "deductibles" it ranks 2nd combined and is answered. Fixed by stemming (below).
+- **Tested (2026-12-20, stemming):** keyword only, the six sets went from 53 to 55 of 58 passed, right page first 59% to 62%, MRR 0.74 to 0.77. Combined: 54 to 55 passed, MRR 0.80 to 0.81. All 72 bare ID lookups still rank first by keywords. On the real policy the deductible table went from 11th to 1st combined and the question is answered.
 - **History:**
   - 2026-12-20: proposed.
   - 2026-12-20: built and accepted (phase 3).
+  - 2026-12-20: added stemming; was "no stemming". Evidence: the numbers above.
 
 ### D34. BM25 in NumPy, stored as files, rebuilt per ingest request
 - **Status:** Accepted
@@ -290,13 +293,17 @@ Numbers are never reused or renumbered.
 - **Cost:** More code and a second index. To be justified by running the test set three ways: keywords only, embeddings only and hybrid.
 - **Tested (2026-12-20):** `retrieval_mode` is a setting (`keywords`, `embeddings`, `hybrid`). With a fake embedder that knows one synonym group, `tests/test_retrieval.py` shows keyword search returns nothing for "car" while hybrid finds the "automobile" passage. This proves the plumbing, not the quality of Mistral embeddings: that waits for `tools/smoke_real.py` and a real-key harness run.
 
-### D17. Merge with reciprocal rank fusion, k=60
-- **Status:** Proposed
-- **Decision:** Score each chunk as 1/(60 + rank) in each list and add the scores.
-- **Why:** BM25 and cosine scores are on different scales and cannot be compared directly. Rank fusion uses only ranks, needs no tuning data and rewards chunks that both searches like.
-- **Rejected:** A weighted sum of normalized scores (needs normalization and a weight to tune). Interleaving results (ignores agreement).
-- **Cost:** Ignores how strong a match is, counts both lists equally and can put the right chunks in the wrong order. For that reason the refusal threshold uses the raw embedding similarity, not the fused score. Compare against a weighted sum on the test set.
-- **Tested (2026-12-20):** `app/fusion.py` `rrf` checked by hand calculation; a deliberately broken formula fails 7 tests. The weighted-sum comparison is not done.
+### D17. Merge with reciprocal rank fusion, k=10
+- **Key decision:** built for input we cannot predict. Users word questions their own way, so search must not depend on them using the document's terms.
+- **Status:** Decided (the method and the lean). Proposed (the value 10).
+- **Decision:** Score each chunk as 1/(10 + rank) in each list and add the scores.
+- **Why:** BM25 and cosine scores are on different scales, so only ranks are used. The assumption about users sets the value: they are non-technical, have not read the whole document, will describe things in other words than it uses and will rarely type exact terms. Then one of the two searches is often blind, and agreement between them is a weak signal. A low k lets each search's best pick survive; keyword search still carries the cases where someone does type an ID.
+- **Rejected:** k=60, the usual default (rewards agreement; lost more everyday-word questions, see History). A weighted sum of normalized scores (best on right page first, but adds a weight to choose). Taking turns between the lists (right ID first only 27 of 72 times). Counting meaning twice (worse on IDs). Meaning only (found 34 of 72 IDs in the top 5).
+- **Cost:** When one search is confidently wrong, its bad pick gets through more easily. Many near-identical passages, such as two editions of a form, get less help from agreement. Ignores how strong a match is.
+- **Tested (2026-12-20):** synthetic documents, real embeddings. k=60 against k=10: everyday-word questions 9 against 11 of 13 in the top 8; bare IDs ranked first 68 against 70 of 72, all 72 in the top 5 both times; test questions 55 of 58 both times. The sets are small, the everyday-word questions were written by the builder, and the value was chosen on them, so treat it as a starting point to check with real users' questions.
+- **History:**
+  - 2026-12-19: k=60.
+  - 2026-12-20: changed to 10 for the assumption about users above, with the numbers above. Ten ways of merging were compared, including the weighted sum that had not been tried.
 
 ### D18. Rerank: deduplicate first, add a model rerank later
 - **Status:** Proposed
@@ -452,6 +459,42 @@ Numbers are never reused or renumbered.
 - **Cost:** It says nothing about quality, and six questions cannot catch a problem that only some documents trigger.
 - **Tested (2026-12-20):** passes against the fake client; stops after one call on a billing error.
 - **Tested (2026-12-20, real models):** passes with the real models. The questions used 10,190 input and 373 output chat tokens.
+
+---
+
+### D48. Read numbers drawn as pictures
+- **Status:** Decided (the behaviour). Proposed (the sizes and counts).
+- **Decision:** A small image just left of a text line is read with OCR, digits only. The numbers are used when at least 3 are found and they increase through the document. One unread picture between two numbers with exactly one missing gets that number. A number joins the heading just above it; with no heading there it starts its own section.
+- **Why:** Found by running a real 58-page bylaw document (read locally, not added to the repo). Its clause numbers are visible on the page but are tiny images, so text extraction never saw them, and the clause IDs this system is built to find were missing. OCR ran only on pages with no text, which assumed a page is either all text or all scan.
+- **Rejected:** OCR on every page (slow, and it can misread text that is already exact). Inventing numbers by counting headings (would cite numbers the document may not have).
+- **Cost:** Needs Tesseract; without it the numbers stay missing. About one extra OCR call per distinct picture. Only digits: lettered or roman numbers drawn as pictures are not read. Pictures in a right-hand column or in the middle of a line are only caught if a line sits to their right. Files already indexed must be removed from the index and ingested again.
+- **Tested (2026-12-20):** unit tests with generated picture numbers. On the real document the headings now carry exactly 1 to 54 in order, and a bold sub-heading no longer covers the clauses that follow it. Two things had to be fixed on the way: OCR read 53 of 54 until each picture was scaled to 48 pixels high, and every picture shares one block of colour (the digit's shape is in a mask), so results must be cached by the rendered picture, not the stored image.
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
+### D49. A list in large type is not a set of headings
+- **Status:** Decided (the behaviour). Proposed (the value 3).
+- **Decision:** Three or more large-type headings of one level with no text between them become body text.
+- **Why:** On the real bylaw document, the cover lists past amendments in large type. Each line was read as a heading, and the last one, a registration number, became the parent of 99 of 100 chunks. The list's own text reached no chunk.
+- **Rejected:** Refusing headings that are mostly digits (the planned fix): the label would have moved to the line above. Applying the rule to bold body-size titles too: on the same document it removed two real clause titles.
+- **Cost:** A real stack of three large headings with no text between them (book, part, chapter) loses its levels, though the words stay searchable. A list of fewer than three lines is not caught.
+- **Tested (2026-12-20):** unit tests. On the real document no chunk sits under the registration number, and all 54 numbered headings remain.
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
+### D50. Read tables ruled only with horizontal lines
+- **Status:** Decided (the behaviour). Proposed (the numbers).
+- **Decision:** Where horizontal lines at least half the page wide enclose rows of text, read them as a table: one row per band, cells split at wide gaps. Each table is its own chunk with its first header cell in the section path. Prose between divider lines is not a table.
+- **Why:** On a real home insurance policy (read locally, not added to the repo), the declarations pages state the limits, premiums and deductibles in tables with no column borders. The table finder saw none, and they became one block with one value per line.
+- **Rejected:** PyMuPDF's text-position setting for columns (split words apart on the same pages).
+- **Cost:** A list separated by rules, with short entries in two columns, will be read as a table. Cell positions are lost when a row has fewer cells than the header. Files already indexed must be removed from the index and ingested again.
+- **Tested (2026-12-20):** unit tests; keyword scores on the six sets unchanged; six other real documents chunk exactly as before. On the policy, eight tables are now read by rows. With real models "What are my deductibles?" ranks the deductible table second and is answered correctly with its page. "What is my deductible?" is still refused: see D33.
+- **History:**
+  - 2026-12-20: first version.
 
 ---
 

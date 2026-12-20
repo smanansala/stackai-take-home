@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pymupdf
 
+from .ocr import OCRUnavailable, read_digits
 from .settings import Settings
 
 CLOSING_PUNCTUATION = (".", "!", "?", ":", ";", ")", '"', "\u201d")
@@ -31,6 +32,7 @@ class Line:
     sentence: bool = False  # part of a complete sentence set in large or bold type (D31)
     x0: float = 0.0
     x1: float = 0.0
+    label: str = ""  # a number drawn as a picture beside this line (D48)
 
 
 @dataclass
@@ -42,6 +44,7 @@ class Item:
     size: float = 0.0
     level: int = 0  # headings only: 1 is the largest
     rows: list[list[str]] = field(default_factory=list)  # tables only, first row is the header
+    name: str = ""  # tables only: added to the section path (D50)
 
     def __post_init__(self) -> None:
         if not self.page_end:
@@ -69,6 +72,7 @@ class Document:
 class TableBox:
     bbox: tuple[float, float, float, float]
     rows: list[list[str]]
+    name: str = ""
 
 
 # ---------------------------------------------------------------- reading a page
@@ -99,6 +103,67 @@ def find_tables(page: pymupdf.Page) -> list[TableBox]:
         if len(rows) >= 2 and len(rows[0]) >= 2:
             boxes.append(TableBox(tuple(table.bbox), rows))
     return boxes
+
+
+def _cells(words: list[tuple], settings: Settings) -> list[str]:
+    """Split the words of one row into cells: a wide horizontal gap starts a new cell, and words above one another
+    (a wrapped cell) stay together."""
+    groups: list[list[tuple]] = []
+    right = 0.0
+    for word in sorted(words, key=lambda w: w[0]):
+        if groups and word[0] - right <= settings.column_gap_ems * (word[3] - word[1]):
+            groups[-1].append(word)
+            right = max(right, word[2])
+        else:
+            groups.append([word])
+            right = word[2]
+    return [" ".join(w[4] for w in sorted(g, key=lambda w: (round(w[3]), w[0]))) for g in groups]
+
+
+def find_ruled_tables(page: pymupdf.Page, taken: list[TableBox], settings: Settings) -> list[TableBox]:
+    """Tables drawn with horizontal lines only, which the table finder does not see (D50)."""
+    if not settings.ruled_table_max_words:
+        return []
+    wide = settings.ruled_table_min_width * page.rect.width
+    drawn = sorted(
+        (d["rect"] for d in page.get_drawings() if d["rect"].height < 2 and d["rect"].width >= wide), key=lambda r: r.y0
+    )
+    rules = [r for i, r in enumerate(drawn) if i == 0 or r.y0 - drawn[i - 1].y0 >= 2]  # one line is often drawn twice
+    if len(rules) < 3:  # top, under the header, under one row
+        return []
+    words = page.get_text("words")
+    found: list[TableBox] = []
+    rows: list[list[str]] = []
+    top = bottom = 0.0
+    x0 = x1 = 0.0
+
+    def close() -> None:
+        cells = [c for r in rows for c in r]
+        if (
+            len(rows) >= 2
+            and len(rows[0]) >= 2
+            and all(len(r) <= len(rows[0]) for r in rows)
+            and sum(len(c.split()) for c in cells) / len(cells) <= settings.ruled_table_max_words
+            and not _inside(taken, (x0 + x1) / 2, (top + bottom) / 2)
+        ):
+            found.append(TableBox((x0, top, x1, bottom), list(rows), name="" if rows[0][0].endswith(":") else rows[0][0]))  # "Insurer:" is a label
+        rows.clear()
+
+    for above, below in zip(rules, rules[1:]):
+        inside = [
+            w for w in words
+            if above.y0 <= (w[1] + w[3]) / 2 < below.y0 and w[0] >= above.x0 - 2 and w[2] <= above.x1 + 2
+        ]
+        same_width = abs(above.x0 - below.x0) < 3 and abs(above.x1 - below.x1) < 3
+        if not inside or not same_width:
+            close()
+            continue
+        if not rows:
+            top, x0, x1 = above.y0, above.x0, above.x1
+        rows.append(_cells(inside, settings))
+        bottom = below.y0
+    close()
+    return found
 
 
 def _split_spans(spans: list[dict], settings: Settings) -> list[list[dict]]:
@@ -206,6 +271,49 @@ def read_lines(page: pymupdf.Page, tables: list[TableBox], settings: Settings) -
                     )
     ordered = column_order(segments, page.rect.width, settings)
     return ordered if ordered is not None else lines
+
+
+# ---------------------------------------------------- numbers drawn as pictures
+
+
+def number_pictures(page: pymupdf.Page, lines: list[Line], settings: Settings, cache: dict) -> list[tuple[Line, str]]:
+    """Tiny images just left of a text line, with the digits OCR reads in each ("" when it reads none)."""
+    found = []
+    for info in sorted(page.get_image_info(), key=lambda i: i["bbox"][1]):
+        box = pymupdf.Rect(info["bbox"])
+        if box.width > settings.margin_number_max_width or box.height > settings.margin_number_max_height:
+            continue
+        beside = [l for l in lines if l.x0 >= box.x1 and abs(l.y0 - box.y0) <= l.size]
+        if not beside:
+            continue
+        # Keyed by what is drawn, not by the stored image: Word puts the digit's shape in a mask over one
+        # shared block of colour, so different numbers can have the same image digest
+        png = page.get_pixmap(dpi=600, clip=box).tobytes("png")
+        if png not in cache:  # the same bullet icon repeated is read once
+            cache[png] = read_digits(png)
+        found.append((min(beside, key=lambda l: l.x0), cache[png]))
+    return found
+
+
+def label_lines(found: list[tuple[Line, str]], settings: Settings) -> None:
+    """Attach the numbers to their lines, only if they behave like numbering: enough of them, increasing."""
+    values = [int(text) if text else None for _, text in found]
+    accepted: list[int | None] = [None] * len(values)
+    last = 0
+    for i, value in enumerate(values):
+        later = [v for v in values[i + 1 : i + 3] if v is not None]
+        # a misread is out of step with the number before it, or with both numbers after it
+        if value is not None and value > last and (not later or any(v > value for v in later)):
+            accepted[i] = last = value
+    if sum(v is not None for v in accepted) < settings.margin_number_min_count:
+        return
+    for i in range(1, len(accepted) - 1):  # one unread picture between two numbers with exactly one missing
+        before, after = accepted[i - 1], accepted[i + 1]
+        if accepted[i] is None and before is not None and after == before + 2:
+            accepted[i] = before + 1
+    for (line, _), value in zip(found, accepted):
+        if value is not None:
+            line.label = str(value)
 
 
 # ---------------------------------------------------- headers, footers, body size
@@ -389,7 +497,7 @@ class _PageBuilder:
             table = self.pending.pop(0)
             self._close()
             text = "\n".join(" | ".join(r) for r in table.rows)
-            self.items.append(Item("table", self.page, text=text, rows=table.rows))
+            self.items.append(Item("table", self.page, text=text, rows=table.rows, name=table.name))
             self.prev = None
 
     def _add_heading(self, line: Line, level: int) -> None:
@@ -419,8 +527,19 @@ class _PageBuilder:
             self._close()
             self.current = Item("paragraph", self.page, text=line.text, size=line.size)
 
+    def _add_label(self, line: Line) -> None:
+        """A number belongs to the heading just above it; without one it starts a section of its own (D48)."""
+        if self.current is not None and self.current.kind == "heading":
+            self.current.text = f"{line.label} {self.current.text}"
+        else:
+            self._close()
+            self.current = Item("heading", self.page, text=line.label, size=line.size, level=len(self.sizes) + 1)
+        self.prev = None  # the text that follows never wraps into the heading
+
     def add_line(self, line: Line) -> None:
         self._emit_tables_before(line.y0)
+        if line.label:
+            self._add_label(line)
         level = heading_level(line, self.body, self.sizes, self.settings)
         if level:
             self._add_heading(line, level)
@@ -455,6 +574,31 @@ def merge_page_breaks(items: list[Item]) -> list[Item]:
     return merged
 
 
+def demote_heading_lists(items: list[Item], large_levels: int, settings: Settings) -> list[Item]:
+    """Headings in large type, of one level with nothing between them, are a list and not a hierarchy (D49). Left as
+    headings, their text reaches no chunk and the last one becomes the parent of everything after it. Bold headings
+    at body size (levels past `large_levels`) are left alone: titles and numbered clauses often come in a row."""
+    out: list[Item] = []
+    run: list[Item] = []
+
+    def close() -> None:
+        if len(run) >= settings.heading_list_min:
+            out.extend(Item("paragraph", i.page, text=i.text, size=i.size) for i in run)
+        else:
+            out.extend(run)
+        run.clear()
+
+    for item in items:
+        listable = item.kind == "heading" and item.level <= large_levels
+        if listable and (not run or item.level == run[-1].level):
+            run.append(item)
+            continue
+        close()
+        (run if listable else out).append(item)
+    close()
+    return out
+
+
 # ------------------------------------------------------------------ the document
 
 
@@ -480,9 +624,17 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
             raise ExtractionError(f"{name} is not a PDF")
         if pdf.needs_pass:
             raise ExtractionError(f"{name} is password-protected: remove the password and add it again")
-        tables = [find_tables(p) for p in pdf]
+        tables = []
+        for p in pdf:
+            boxed = find_tables(p)
+            tables.append(boxed + find_ruled_tables(p, boxed, settings))
         raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
+        try:
+            cache: dict = {}
+            label_lines([f for p, lines in zip(pdf, raw) for f in number_pictures(p, lines, settings, cache)], settings)
+        except OCRUnavailable:
+            pass  # no Tesseract: the numbers stay missing, as before
         repaired = pdf.is_repaired
     drop = repeated_keys(raw, heights, settings)
     pages = [
@@ -508,5 +660,5 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         items.extend(builder.finish())
         chars = _page_chars(lines, boxes)
         infos.append(PageInfo(number, chars, needs_ocr=chars < settings.ocr_min_chars))
-    items = merge_page_breaks(items)
+    items = merge_page_breaks(demote_heading_lists(items, len(sizes), settings))
     return Document(name, document_title(items, name), infos, items, repaired=repaired)

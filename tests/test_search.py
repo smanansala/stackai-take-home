@@ -2,23 +2,24 @@ import math
 
 import numpy as np
 
+import pytest
 from app.bm25 import BM25
-from app.tokenizer import tokenize
+from app.tokenizer import stem, tokenize
 
 
 # ---------------------------------------------------------------- tokenizer (D33)
 def test_codes_are_kept_whole_and_their_parts_are_added():
     assert tokenize("HPS-C143") == ["hps-c143", "hps", "c143"]
-    assert tokenize("Rule 1926.451(d)(10)") == ["rule", "1926.451", "1926", "451", "d", "10"]
+    assert tokenize("Rule 1926.451(d)(10)") == ["rul", "1926.451", "1926", "451", "d", "10"]
 
 
 def test_amounts_lose_the_dollar_sign_and_the_thousands_comma():
-    assert tokenize("The deductible is $2,500.") == ["the", "deductible", "is", "2500"]
+    assert tokenize("The deductible is $2,500.") == ["the", "deductibl", "is", "2500"]
     assert tokenize("1,500 lb-f/in2") == ["1500", "lb-f/in2", "lb", "f", "in2"]
 
 
 def test_a_list_comma_is_not_a_thousands_comma():
-    assert tokenize("items 1,2,3") == ["items", "1,2,3", "1", "2", "3"]
+    assert tokenize("items 1,2,3") == ["item", "1,2,3", "1", "2", "3"]
     assert tokenize("a,b") == ["a,b", "a", "b"]
 
 
@@ -78,3 +79,16 @@ def test_save_and_load_give_the_same_scores(tmp_path):
     loaded = BM25.load(tmp_path)
     assert loaded.check() and (loaded.k1, loaded.b) == (1.2, 0.6)
     assert np.allclose(loaded.scores(["banana", "cherry"]), index.scores(["banana", "cherry"]))
+
+
+@pytest.mark.parametrize("forms", [
+    "deductible deductibles", "cancel cancelled cancelling cancels", "damage damaged damaging damages",
+    "policy policies", "bill billing bills", "cover covered covering covers",
+])
+def test_forms_of_a_word_give_one_term(forms):
+    assert len({stem(word) for word in forms.split()}) == 1
+
+
+def test_codes_amounts_and_short_words_are_not_stemmed():
+    assert tokenize("HPS-C143 clause 4.2.1 $2,500 gas 1990s") == ["hps-c143", "hps", "c143", "claus", "4.2.1", "4", "2", "1",
+                                                                  "2500", "gas", "1990s"]

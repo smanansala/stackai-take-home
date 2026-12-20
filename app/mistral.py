@@ -15,7 +15,7 @@ from typing import Callable, Protocol
 import httpx
 
 from .settings import Settings
-from .tokenizer import tokenize
+from .tokenizer import stem, tokenize
 
 API_KEY_ENV = "MISTRAL_API_KEY"
 
@@ -120,7 +120,7 @@ class FakeMistral:
         for group in synonyms or []:
             first = sorted(group)[0]
             for word in group:
-                self.canon[word] = first
+                self.canon[stem(word)] = stem(first)
         self.responder = responder
         self.embed_calls: list[int] = []
         self.chat_calls: list[tuple[str, list[dict], bool]] = []

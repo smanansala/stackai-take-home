@@ -2,7 +2,13 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (267 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
+> **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (283 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
+
+## Key decision: built for unpredictable questions
+
+The people asking are not technical and have not read the whole document, so their wording cannot be predicted. Search therefore does not depend on them using the document's terms: meaning-based search covers their own words, keyword search covers codes and clause numbers when they do type them, and the two are merged so that each one's best pick survives (`rrf_k` = 10, not the usual 60).
+
+On 13 questions about the synthetic sample documents, reworded in everyday language, the right passage reached the top 8 for 11 (9 at k=60, 6 by keywords alone). Meaning-based search alone reached 12, but found only 34 of 72 bare ID lookups. The sets are small and were written by the builder; see D17 in [docs/decisions.md](docs/decisions.md).
 
 ## What it does
 
@@ -115,7 +121,7 @@ Target size, cap and overlap are settings. The default of 500 is a starting poin
 
 ### OCR for pages with no text
 
-Pages with no extractable text are read with OCR, and only those pages. Real text stays the first choice because it is exact.
+Pages with no extractable text are read with OCR. So are small pictures of numbers beside the text, which some PDFs use for clause numbers. Real text stays the first choice because it is exact.
 
 1. **Detect:** a page with fewer than a set number of characters (default about 20) counts as having no text.
 2. **Render and read:** PyMuPDF renders the page to an image at about 300 DPI and Tesseract (free, open source, run locally) reads it.
@@ -132,14 +138,14 @@ The thresholds are settings. OCR can misread characters (an O for a 0, an l for 
 | Extraction | Per-page text with PyMuPDF; OCR with Tesseract on pages with no text | OCR every page; one text dump per file | OCR is slower and can misread characters, so OCR text is marked and checked |
 | Intent detection | A small model labels the message as chit-chat or knowledge question; when unsure, search | Keyword rules; always search | One extra call per query; some misclassification |
 | Query rewrite | A small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
-| Retrieval | BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | Rank fusion ignores score size |
+| Retrieval | BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=10 | Weighted score sum; embeddings only; keywords only | Rank fusion ignores score size |
 | Rerank | Drop exact repeats within a file and keep the top 8 by fused rank; an LLM-based rerank is the upgrade *(planned)* | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
 | Refusal | Return "insufficient evidence" when the best chunks fall below a similarity threshold | Always answer; ask the model to judge itself | Some answerable questions are refused |
 | Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers | Longer prompts |
 | Evidence check | A second model pass lists claims the sources do not support; they are flagged, the answer is kept | Trust the first answer | Extra latency and cost; the check can itself err |
 | Index | NumPy arrays and JSON on disk, brute-force search | A third-party vector database; an approximate index | Sized for under 1,000 PDFs |
 
-**Why hybrid search.** Keyword search finds exact terms such as clause numbers, codes and part numbers. Embedding search finds paraphrases. Reciprocal rank fusion merges the two ranked lists without having to compare their incompatible scores.
+**Why hybrid search.** Keyword search finds exact terms such as clause numbers, codes and part numbers. Embedding search finds paraphrases. Reciprocal rank fusion merges the two ranked lists without having to compare their incompatible scores. Users are assumed to be non-technical and to use their own words, so the fusion constant is set low (10): a passage one search ranks at the top is not easily outvoted by passages both rank in the middle.
 
 **Scale.** Under 1,000 PDFs is roughly 80,000 chunks (estimated at 40 pages per file). Their embeddings take about 330 MB in memory, and brute-force search stays fast, so no approximate index is needed. Ingestion is batched with retries because embedding that many chunks through the API takes time and can hit rate limits. Beyond this size the first change would be an approximate nearest-neighbor index or a real vector database.
 
@@ -177,7 +183,7 @@ Needs **Python 3.10 or newer** (tested with 3.11) and, for scanned pages, the Te
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # 267 tests, under a minute, no API key needed
+pytest                                   # 283 tests, under a minute, no API key needed
 export MISTRAL_API_KEY="your-key"        # never commit the key
 python -m tools.e2e_check                # run first: a few cheap calls through every step (six questions)
 python -m tools.smoke_real               # checks model names, embeddings, JSON mode and a small end-to-end search
@@ -222,6 +228,7 @@ On a full run the harness reports retrieval hit rate, citation accuracy, correct
 - Brute-force search is sized for under 1,000 PDFs.
 - No per-user access control: all ingested documents are searchable by every user. There is no way to delete a document through the API.
 - Heading detection is often wrong on real documents (list labels or fragments read as headings), which affects chunk size and section labels.
+- Keyword stemming is a few English endings; irregular forms ("paid", "pay") do not match.
 - Keyword search only handles the letters a to z and digits: accented words are split and scripts such as Chinese are not searchable by keyword.
 - A page with both text and a scanned image is not OCR'd, so the text in the image is missed.
 - The log records the question and counts, not the answer or its sources.

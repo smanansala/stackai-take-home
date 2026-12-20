@@ -257,16 +257,17 @@ def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = 
 
     info = document_info(doc) if settings.context_document_info else ""
 
-    def add(text: str, kind: str, section: Section, p0: int, p1: int) -> None:
+    def add(text: str, kind: str, section: Section, p0: int, p1: int, name: str = "") -> None:
+        path = section.path + [name] if name else section.path
         chunks.append(
             Chunk(
                 file=doc.name,
                 chunk_index=len(chunks),
                 text=text,
-                context=" | ".join(p for p in (context_prefix(doc.title, section.path), info) if p),
+                context=" | ".join(p for p in (context_prefix(doc.title, path), info) if p),
                 page_start=p0,
                 page_end=p1,
-                heading_path=section.path,
+                heading_path=path,
                 kind=kind,
                 ocr=bool(ocr_pages & set(range(p0, p1 + 1))),
                 ingested_at=stamp,
@@ -302,6 +303,6 @@ def chunk_document(doc: Document, settings: Settings, ingested_at: str | None = 
                 text = "\n".join(row_text(r) for r in rows)
                 if caption:
                     text = f"{caption.text}\n{text}"
-                add(text, "table", section, item.page, item.page_end)
+                add(text, "table", section, item.page, item.page_end, item.name)
         flush_run()
     return merge_small_chunks(chunks, settings)

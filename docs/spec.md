@@ -63,6 +63,7 @@ Impact
 | Response-time target | Under 6 s end to end, evidence check always on. |
 | Scanned pages and tables | Pages with no extractable text are read with free OCR (Tesseract) and marked as OCR in citations. Pages OCR cannot read reliably are flagged and reported. |
 | How we prove it works | Two golden sets of about 25 questions each, one per scenario, with fixed metrics, plus a generality check (see Validation plan). |
+| How users ask | Non-technical users who have not read the whole document: they describe things in their own words and rarely type IDs or exact terms. Search leans towards each method’s best pick (D17). |
 | Corpus size | Under 1,000 PDFs in total. Ingestion is batched and resumable because embedding about 80,000 chunks through the API takes real time and may hit rate limits. |
 
 ## Tradeoff priorities
@@ -161,7 +162,7 @@ A hosted OCR service such as Mistral’s would read tables better but costs per 
 | Extraction | Per-page text with PyMuPDF; OCR with Tesseract on pages with no text | OCR every page; one text dump per file | OCR is slower and can misread characters, so OCR text is marked and checked |
 | Intent detection | Small Mistral call labels the message as chit-chat or knowledge question; when unsure, retrieve | Keyword rules; always retrieve | One extra call per query; some misclassification |
 | Query rewrite | Small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
-| Retrieval | Own BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | RRF ignores score size, so a very strong match is not boosted |
+| Retrieval | Own BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=10 (D17) | Weighted score sum; embeddings only; keywords only | RRF ignores score size, so a very strong match is not boosted |
 | Rerank | Deduplicate and keep the top 5 by fused rank; an LLM-based rerank is the planned upgrade | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
 | Refusal | Return “insufficient evidence” when the best chunks fall below a similarity threshold, set per scenario | Always answer; ask the model to self-judge | Some answerable questions refused |
 | Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers; no citations | Longer prompts; occasional over-short answers |
@@ -285,6 +286,18 @@ The spec's requirements are built in small phases. Each phase ends with passing 
 `tools/e2e_check.py` is what to run first once billing is on, instead of the full question sets. It calls each model once and stops at the first failure, ingests two small sample PDFs (one with a scanned page) and asks six questions, one for each path: clause lookup, scanned page, follow-up, unanswerable, greeting and medical advice. A step that silently falls back counts as a failure. The same code runs in the tests against the fake client. See D47.
 
 **Result (2026-12-20).** Billing was turned on and every check passed with the real models. This confirms the pipeline runs, not how good its answers are.
+
+### Numbers drawn as pictures (planned 2026-12-20)
+Some PDFs (Word exports among them) draw list or clause numbers as tiny images, so text extraction never sees them. A small image that sits to the left of a text line is read with OCR, digits only. The numbers are used only when at least `margin_number_min_count` of them are found and they increase through the document; one unreadable picture between two numbers that leave exactly one gap gets the missing number. A number joins the heading just above it ("3 Use of property"); with no heading there, it starts a section of its own. See D48.
+
+### Cover lists set in large type (planned 2026-12-20)
+A cover or contents page can list items (amendments, registration numbers) in heading type. Each looks like a heading, and the last one stays the parent of every later section. A run of `heading_list_min` (3) or more large-type headings of one level with nothing between them is a list: they become body text. Bold body-size titles are not touched. See D49.
+
+### Tables ruled only with horizontal lines (planned 2026-12-20)
+The table finder needs column borders, so a table drawn with horizontal lines only is read as loose values. A second pass takes horizontal rules at least `ruled_table_min_width` (half) of the page wide. The text between two neighbouring rules is one row, words separated by a wide gap are separate cells, and a stretch with no text ends the table. It is kept as a table only if the first row has two or more cells, there is at least one more row, no row has more cells than the first, and cells average at most `ruled_table_max_words` (8) words. Each such table is its own chunk, with the first header cell added to its section path unless it ends in a colon (a label, not a title). See D50.
+
+### Light stemming for keyword search (planned 2026-12-20)
+"deductible" did not match "Deductibles". The tokenizer reduces words of letters only, and longer than three, to a rough stem: plural endings, "-ing" and "-ed", a doubled final consonant and a final "e". The same rule runs on documents and questions, so the stem need not be a real word. Anything with a digit (codes, clause numbers, amounts) is left exact. It is our own code, not a library. The index records the tokenizer version and is rebuilt when it differs. It is kept only if the search scores on the test sets hold. See D33.
 
 ## Open questions and risks
 

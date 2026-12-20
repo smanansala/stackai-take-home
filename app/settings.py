@@ -23,6 +23,9 @@ class Settings(BaseModel):
     repeat_line_ratio: float = Field(0.5, gt=0, le=1)
     section_repeat_min_pages: int = Field(3, ge=0)  # D43; 0 turns it off
     heading_size_ratio: float = Field(1.1, gt=1)
+    ruled_table_min_width: float = Field(0.5, gt=0, le=1)  # D50: share of the page a horizontal rule must span
+    ruled_table_max_words: float = Field(8.0, ge=0)  # average words per cell; above this it is prose. 0 turns it off
+    heading_list_min: int = Field(3, ge=2)  # D49: this many same-level headings in a row are a list
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)
     paragraph_gap_ratio: float = Field(1.5, gt=0)
@@ -31,6 +34,11 @@ class Settings(BaseModel):
     column_gap_ems: float = Field(0.6, gt=0)  # a gap between two spans wider than this many font sizes starts a segment
     column_min_gutter: float = Field(3.0, gt=0)  # points of empty space that separate two columns
     column_min_words: float = Field(4.0, gt=0)  # average words per line a band needs to count as running text
+
+    # Numbers drawn as small pictures beside the text (D48); sizes in points
+    margin_number_max_width: float = Field(30.0, ge=0)  # 0 turns it off
+    margin_number_max_height: float = Field(18.0, ge=0)
+    margin_number_min_count: int = Field(3, gt=0)
 
     # Keyword search (D33, D34)
     bm25_k1: float = Field(1.5, gt=0)
@@ -47,7 +55,7 @@ class Settings(BaseModel):
     intent_check: bool = True
     evidence_check: bool = True
     candidate_pool: int = Field(30, gt=0)
-    rrf_k: int = Field(60, gt=0)
+    rrf_k: int = Field(10, gt=0)  # D17: low, so one search's best pick survives
 
     # Mistral API (D5)
     mistral_base_url: str = "https://api.mistral.ai/v1"

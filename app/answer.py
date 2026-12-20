@@ -10,7 +10,7 @@ from .mistral import Mistral
 from .models import Citation, QueryResponse, RetrievedChunk, Usage
 from .settings import Settings
 from .store import Store
-from .tokenizer import tokenize
+from .tokenizer import stem, tokenize
 
 NO_ANSWER = "INSUFFICIENT_EVIDENCE"
 REFUSAL_TEXT = "I can't answer that from the documents provided: there is insufficient evidence in them."
@@ -29,6 +29,7 @@ Rules:
 FILLER = set("a an and are as at be by can could did do does for from has have how i if in is it its me much many my "
              "of on or should so than that the their there this to us was we were what when where which who whom "
              "whose why will with would you your".split())
+FILLER |= {stem(word) for word in FILLER}  # question terms arrive stemmed
 
 
 def keyword_coverage(store: Store, question: str, text: str) -> float:
