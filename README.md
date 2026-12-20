@@ -4,6 +4,26 @@ A small FastAPI backend that answers questions over PDFs you load through an API
 
 > **Status: complete prototype; runs end to end with Mistral, quality not yet measured.** The pipeline in [docs/spec.md](docs/spec.md) is built and tested (283 tests), except a model rerank, answer templates by intent and full audit logging: PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **Run with the real Mistral models:** a six-question end-to-end check on two sample PDFs passed (2026-12-20): upload with OCR, embeddings, search, cited answers, a follow-up, both kinds of refusal and small talk. **Not measured yet:** answer quality on the full question sets, whether hybrid search beats keywords, how often the evidence check misses, and on real documents. The refusal thresholds are untuned guesses.
 
+## Who this is built for
+
+One assumption shapes the design: **the person asking is not technical and has not read the whole document.** They know their job and their problem, not the document's wording. These personas are assumptions made for this prototype; no users were interviewed.
+
+| Persona | When they ask | How they might put it | What the document might say |
+| --- | --- | --- | --- |
+| Site manager or project engineer | On site, with a crew waiting | "How long do we keep the new floor damp?" | "maintained in a moist condition" |
+| Claims adjuster or underwriter | Checking cover before acting | "A pipe froze in an empty flat, is that paid?" | "freezing ... while the dwelling is vacant" |
+| Customer service staff | With a customer waiting | "Someone stole their things, what do they do now?" | "duties after loss ... theft" |
+
+The example wordings are illustrations, not recorded questions.
+
+| What is true of them | What the design does about it |
+| --- | --- |
+| Their wording cannot be predicted | Meaning-based search beside keyword search, merged so each one's best pick survives (below) |
+| Some do quote a code or clause number | Keyword search keeps codes and numbers exact |
+| They may not be able to spot a wrong answer | Every answer cites file and page, and unsupported questions are refused |
+| They ask follow-up questions in passing | Follow-ups are rewritten into full questions before searching |
+| They should not need the API | A plain chat page |
+
 ## Key decision: built for unpredictable questions
 
 The people asking are not technical and have not read the whole document, so their wording cannot be predicted. Search therefore does not depend on them using the document's terms: meaning-based search covers their own words, keyword search covers codes and clause numbers when they do type them, and the two are merged so that each one's best pick survives (`rrf_k` = 10, not the usual 60).
