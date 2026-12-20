@@ -106,24 +106,6 @@ def clean_answer(text: str, count: int) -> tuple[str, list[int], list[int]]:
     return _CITE.sub(fix, text).strip(), [n for n in numbers if n not in bad], bad
 
 
-def neighbors(store: Store, hits: list[RetrievedChunk], settings: Settings) -> list[RetrievedChunk]:
-    """The passages just before and after each top result, from the same file, that search did not return (D52)."""
-    have = {(h.file, h.chunk_index) for h in hits}
-    wanted = [(h.file, h.chunk_index + step) for h in hits[: settings.neighbor_sources]
-              if h.chunk_index is not None for step in (-1, 1)]
-    found = {(c.file, c.chunk_index): c for c in store.chunks if (c.file, c.chunk_index) in set(wanted) - have}
-    return [RetrievedChunk(file=c.file, page_start=c.page_start, page_end=c.page_end, heading_path=c.heading_path,
-                           text=c.text, ocr=c.ocr, ingested_at=c.ingested_at or None, chunk_index=c.chunk_index,
-                           neighbor=True)
-            for c in (found.pop(key, None) for key in wanted) if c is not None]
-
-
-def source_list(hits: list[RetrievedChunk], settings: Settings) -> list[RetrievedChunk]:
-    """What the model is given: the top results, then the neighbours appended to `hits`."""
-    found = [h for h in hits if not h.neighbor]
-    return found[: settings.answer_sources] + [h for h in hits if h.neighbor]
-
-
 def refusal(hits: list[RetrievedChunk], notes: list[str], why: str, usage: Usage | None = None) -> QueryResponse:
     return QueryResponse(answer=REFUSAL_TEXT, refused=True, refusal_reason="insufficient_evidence", retrieved=hits,
                          notes=notes + [why], usage=usage or Usage())
@@ -135,8 +117,7 @@ def answer(store: Store, question: str, hits: list[RetrievedChunk], notes: list[
     why = evidence_note(store, question, hits, settings)
     if why:
         return refusal(hits, notes, why)
-    hits = hits + neighbors(store, hits, settings)
-    sources = source_list(hits, settings)
+    sources = hits[: settings.answer_sources]
     messages = build_messages(question, sources, settings.context_heading_levels)
     result = client.chat(settings.large_model, messages, temperature=0.0)
     usage = Usage(input_tokens=result.input_tokens, output_tokens=result.output_tokens)

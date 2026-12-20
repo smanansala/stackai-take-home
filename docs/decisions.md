@@ -512,12 +512,13 @@ Numbers are never reused or renumbered.
 
 ---
 
-### D52. Tolerate wrong structure: shorten heading labels; neighbours built but off
-- **Status:** Decided (short labels, neighbours off). Proposed (2 levels; turning neighbours on).
-- **Decision:** A passage's label is the document title plus its nearest 2 headings. Sending the passages before and after the top results is built (`neighbor_sources`) and **off by default**.
-- **Why:** Headings cannot be read reliably from every PDF. Real files also cut into many small pieces: across 17 real documents, 2,852 of 8,770 passages (33%) are under 200 characters, too little to hold a whole answer, so the text beside a result is often needed. That is the case for neighbours; it is a reason to try them, not proof they help.
-- **Why off:** they cost more on every question (the evidence check sends the same passages again), and no answer has been shown to improve.
-- **Rejected:** Perfecting heading detection. Sending 11 results instead of 8 (tested below: less gain for more tokens). Neighbours for all 8 results.
+### D52. Tolerate wrong structure: shorten heading labels; neighbouring passages rejected
+- **Status:** Decided (short labels; no neighbours). Proposed (2 levels).
+- **Decision:** A passage's label is the document title plus its nearest 2 headings. The model gets the search results only, not the passages beside them: neighbours were tried and rejected.
+- **Why:** Headings cannot be read reliably from every PDF. Short labels limit the damage from a wrong one.
+- **Why neighbours were tried:** across 17 real documents, 2,852 of 8,770 passages (33%) are under 200 characters, too little to hold a whole answer.
+- **Why neighbours were rejected:** 2 more of 58 questions had all their facts in front of the model, for 24% more input on every question, and no answer was shown to improve. The top 6 results alone matched the top 8, so the gain is within what these small documents can tell apart.
+- **Rejected:** Neighbouring passages (above; the code is in commit 0d7c6ce). Perfecting heading detection. Sending 11 results instead of 8 (tested below: less gain for more tokens). Neighbours for all 8 results.
 - **Cost:** Useful context from higher headings is lost. Files already indexed must be ingested again.
 - **Tested (2026-12-20, labels):** keyword scores on the six sets unchanged (55 of 58, same ranks). On the project manual with the outline off, the stray heading fell from 1,507 labels to 320. On one addendum it stayed at 371.
 - **Tested (2026-12-20, neighbours, no model calls):** made-up documents, keyword search, 58 questions. Measured whether every needed fact is in the text the model would get, not whether it answers correctly.
@@ -532,9 +533,10 @@ Numbers are never reused or renumbered.
   | Top 6 | 55 of 58 | 1,120 |
 
   Two questions is a small difference, and the top 6 alone matched the top 8 at lower cost, so these small documents cannot settle it.
-- **To turn on:** on questions about real documents, neighbours must produce more correct answers than the same number of extra search results, enough to justify the tokens.
+- **To revisit:** on questions about real documents, neighbours would have to produce more correct answers than the same number of extra search results, enough to justify the tokens.
 - **History:**
-  - 2026-12-20: built and switched on for 3 results. Switched off the same day: the owner required proof against the added cost.
+  - 2026-12-20: built and switched on for 3 results, then switched off the same day until proven.
+  - 2026-12-20: rejected and removed. The owner judged the gain too small for the cost, on the numbers above.
 
 ---
 

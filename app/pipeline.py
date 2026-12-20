@@ -1,7 +1,7 @@
 """One question through the whole pipeline: route, search, answer, check (phase 6)."""
 from __future__ import annotations
 
-from .answer import answer, source_list
+from .answer import answer
 from .guard import check_evidence, route_message
 from .mistral import Mistral
 from .models import QueryRequest, QueryResponse, Usage
@@ -33,7 +33,7 @@ def run_query(store: Store, request: QueryRequest, settings: Settings, client: M
     response.usage = Usage(input_tokens=response.usage.input_tokens + tokens[0],
                            output_tokens=response.usage.output_tokens + tokens[1])
     if settings.evidence_check and not response.refused:
-        sources = source_list(response.retrieved, settings)
+        sources = hits[: settings.answer_sources]
         unsupported, i, o = check_evidence(response.answer, sources, settings, client)
         response.usage.input_tokens += i
         response.usage.output_tokens += o

@@ -84,7 +84,7 @@ def search(store: Store, question: str, settings: Settings, client: Mistral | No
         out.append(RetrievedChunk(file=c.file, page_start=c.page_start, page_end=c.page_end,
                                   heading_path=c.heading_path, text=c.text, score=round(score[n], 5),
                                   similarity=None if sims is None else round(float(sims[n]), 4), ocr=c.ocr,
-                                  ingested_at=c.ingested_at or None, chunk_index=c.chunk_index))
+                                  ingested_at=c.ingested_at or None))
     return out, notes
 
 

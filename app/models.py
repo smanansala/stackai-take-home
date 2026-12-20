@@ -58,8 +58,6 @@ class RetrievedChunk(BaseModel):
     similarity: float | None = None
     ocr: bool = False
     ingested_at: str | None = None
-    chunk_index: int | None = None  # position in its file
-    neighbor: bool = False  # added because it sits next to a result (D52), not found by search
 
 
 class Usage(BaseModel):
