@@ -219,3 +219,37 @@ def test_a_row_of_asterisks_is_dropped_and_not_made_a_heading():
     doc = extract_pdf(make_pdf([page, body(["Second page text."], 100, 9)]), "t.pdf", SETTINGS)
     assert not any("*" in i.text for i in doc.items)
     assert any("NOTE: Edit this section" in i.text for i in doc.items)
+
+
+# ---------------------------------------------------------------- D32: footers that alternate by page
+def alternating_pdf(n_pages, cover=True, even_text="Forms Library", odd_text="Commentary on the Form"):
+    pdf = pymupdf.open()
+    for n in range(1, n_pages + 1):
+        page = pdf.new_page()
+        if cover and n == 1:
+            continue  # a cover with no text
+        for i in range(6):
+            page.insert_text((72, 120 + i * 14), f"Body line {i} of page {n} with enough words to count as text.", fontsize=10)
+        page.insert_text((72, 825), even_text if n % 2 == 0 else odd_text, fontsize=8)
+    data = pdf.tobytes()
+    pdf.close()
+    return data
+
+
+def test_footers_that_alternate_between_even_and_odd_pages_are_removed():
+    doc = extract_pdf(alternating_pdf(6), "t.pdf", SETTINGS)
+    text = " ".join(i.text for i in doc.items)
+    assert "Forms Library" not in text and "Commentary on the Form" not in text
+    assert "Body line 0 of page 2" in text
+
+
+def test_a_margin_line_on_only_a_few_pages_is_kept():
+    pdf = pymupdf.open()
+    for n in range(1, 7):
+        page = pdf.new_page()
+        for i in range(6):
+            page.insert_text((72, 120 + i * 14), f"Body line {i} of page {n} with enough words to count as text.", fontsize=10)
+        if n in (2, 3):
+            page.insert_text((72, 825), "Continued on the next sheet", fontsize=8)
+    doc = extract_pdf(pdf.tobytes(), "t.pdf", SETTINGS)
+    assert "Continued on the next sheet" in " ".join(i.text for i in doc.items)

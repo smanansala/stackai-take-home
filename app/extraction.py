@@ -136,10 +136,23 @@ def repeated_keys(pages: list[list[Line]], heights: list[float], settings: Setti
     if len(pages) < 2:
         return set()
     counts: Counter[str] = Counter()
-    for lines, height in zip(pages, heights):
-        counts.update({_key(l.text) for l in lines if _in_margin(l, height, settings)})
+    seen: dict[str, set[int]] = {}
+    for number, (lines, height) in enumerate(zip(pages, heights), start=1):
+        keys = {_key(l.text) for l in lines if _in_margin(l, height, settings)}
+        counts.update(keys)
+        for key in keys:
+            seen.setdefault(key, set()).add(number)
     needed = max(2, math.ceil(settings.repeat_line_ratio * len(pages)))
-    return {key for key, n in counts.items() if n >= needed}
+    found = {key for key, n in counts.items() if n >= needed}
+    # D32: a line on nearly every odd page, or every even page, among the pages that have text
+    text_pages = [n for n, lines in enumerate(pages, start=1) if sum(len(l.text) for l in lines) >= settings.ocr_min_chars]
+    for parity in (0, 1):
+        group = [n for n in text_pages if n % 2 == parity]
+        if len(group) < 2:
+            continue
+        need = max(2, math.ceil(0.9 * len(group)))
+        found |= {key for key, pgs in seen.items() if len(pgs & set(group)) >= need}
+    return found
 
 
 def body_size(lines: list[Line]) -> float:

@@ -110,8 +110,7 @@ def test_footnote_text_is_kept():
 # ---------------------------------------------------------------- layout noise must not reach chunk text
 @pytest.mark.parametrize("name,noise", [
     (F25, "PAGE "), (F25, "Form DF-100"), (HAND, "Updated December 2025"),
-    pytest.param(CMT, "PRAIRIE MUTUAL FORMS LIBRARY", marks=defect("D32: a footer on every other page is under the half-of-pages rule")),
-    pytest.param(CMT, "COMMENTARY ON THE DWELLING FORM", marks=defect("D32: a footer on every other page is under the half-of-pages rule")),
+    (CMT, "PRAIRIE MUTUAL FORMS LIBRARY"), (CMT, "COMMENTARY ON THE DWELLING FORM"),
 ])
 def test_footers_do_not_leak_into_chunks(name, noise):
     folder = "con" if name in (GUIDE, BOOK, RULE) else "ins"

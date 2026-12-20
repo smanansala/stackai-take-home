@@ -206,12 +206,14 @@ Numbers are never reused or renumbered.
   - 2026-12-20: built (`mark_sentences`, setting `heading_sentence_min_words`) and accepted on the generated corpora.
 
 ### D32. Recognise footers that alternate between odd and even pages
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision:** In addition to D26's half-of-pages rule, a margin line is a header or footer when it appears on at least two pages and on nearly all pages of one parity (odd or even) among the pages that have text.
 - **Why:** A running footer that alternates by page covers half the pages, and a cover page with no text pushes it just under the half rule (test `test_footers_do_not_leak_into_chunks`).
 - **Cost:** A margin line that happens to repeat on every other page is dropped.
+- **Tested:** 2026-12-20. Unit tests: even and odd footers over six pages with a text-less cover are both removed; a margin line on two of six pages is kept. The commentary's two footers no longer reach any chunk. With the parity rule switched off both of these tests fail.
 - **History:**
   - 2026-12-20: proposed.
+  - 2026-12-20: built in `repeated_keys` (the 90 percent figure is fixed in code, not a setting) and accepted on the generated corpora.
 
 ---
 
