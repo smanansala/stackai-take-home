@@ -391,3 +391,21 @@ def test_numbers_that_share_a_stored_image_are_still_told_apart():
         page.insert_image(pymupdf.Rect(72, y, 80, y + 10), stream=black.tobytes("png"), mask=shape.tobytes("png"))
         page.insert_text((110, y + 8), f"(1) The rule about topic {i} applies to every owner.", fontsize=10)
     assert headings(pdf.tobytes()) == ["1", "2", "3", "6"]
+
+
+def test_a_cover_list_in_large_type_does_not_become_a_parent_heading():
+    cover = [("Plan Rules", 18, True, 80)]
+    cover += [(t, 14, False, 130 + i * 30) for i, t in enumerate(["Amendments:", "Filed in July", "AB1234567"])]
+    later = [("Parking", 10, True, 100)] + body(["Residents park in their own stall only and nowhere else."] * 4, y0=130)
+    doc = extract_pdf(make_pdf([cover, later]), "c.pdf", SETTINGS)
+    paths = [c.heading_path for c in chunk_document(doc, SETTINGS)]
+    assert not any("AB1234567" in p for path in paths for p in path)
+    assert any(path and path[-1] == "Parking" for path in paths)
+    assert any("AB1234567" in c.text for c in chunk_document(doc, SETTINGS))  # the text is kept
+
+
+def test_several_bold_body_size_titles_in_a_row_stay_headings():
+    page = [("Part One", 10, True, 90), ("Duties of owners", 10, True, 130), ("Payment of fees", 10, True, 170)]
+    doc = extract_pdf(make_pdf([page + body(["An owner pays the fee on the first day of each month."] * 4, y0=210)]),
+                      "t.pdf", SETTINGS)
+    assert [i.text for i in doc.items if i.kind == "heading"] == ["Part One", "Duties of owners", "Payment of fees"]

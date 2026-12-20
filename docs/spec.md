@@ -289,6 +289,9 @@ The spec's requirements are built in small phases. Each phase ends with passing 
 ### Numbers drawn as pictures (planned 2026-12-20)
 Some PDFs (Word exports among them) draw list or clause numbers as tiny images, so text extraction never sees them. A small image that sits to the left of a text line is read with OCR, digits only. The numbers are used only when at least `margin_number_min_count` of them are found and they increase through the document; one unreadable picture between two numbers that leave exactly one gap gets the missing number. A number joins the heading just above it ("3 Use of property"); with no heading there, it starts a section of its own. See D48.
 
+### Cover lists set in large type (planned 2026-12-20)
+A cover or contents page can list items (amendments, registration numbers) in heading type. Each looks like a heading, and the last one stays the parent of every later section. A run of `heading_list_min` (3) or more large-type headings of one level with nothing between them is a list: they become body text. Bold body-size titles are not touched. See D49.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.

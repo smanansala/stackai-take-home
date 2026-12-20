@@ -23,6 +23,7 @@ class Settings(BaseModel):
     repeat_line_ratio: float = Field(0.5, gt=0, le=1)
     section_repeat_min_pages: int = Field(3, ge=0)  # D43; 0 turns it off
     heading_size_ratio: float = Field(1.1, gt=1)
+    heading_list_min: int = Field(3, ge=2)  # D49: this many same-level headings in a row are a list
     heading_max_chars: int = Field(150, gt=0)
     bold_heading_max_chars: int = Field(80, gt=0)
     paragraph_gap_ratio: float = Field(1.5, gt=0)

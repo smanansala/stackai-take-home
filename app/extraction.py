@@ -511,6 +511,31 @@ def merge_page_breaks(items: list[Item]) -> list[Item]:
     return merged
 
 
+def demote_heading_lists(items: list[Item], large_levels: int, settings: Settings) -> list[Item]:
+    """Headings in large type, of one level with nothing between them, are a list and not a hierarchy (D49). Left as
+    headings, their text reaches no chunk and the last one becomes the parent of everything after it. Bold headings
+    at body size (levels past `large_levels`) are left alone: titles and numbered clauses often come in a row."""
+    out: list[Item] = []
+    run: list[Item] = []
+
+    def close() -> None:
+        if len(run) >= settings.heading_list_min:
+            out.extend(Item("paragraph", i.page, text=i.text, size=i.size) for i in run)
+        else:
+            out.extend(run)
+        run.clear()
+
+    for item in items:
+        listable = item.kind == "heading" and item.level <= large_levels
+        if listable and (not run or item.level == run[-1].level):
+            run.append(item)
+            continue
+        close()
+        (run if listable else out).append(item)
+    close()
+    return out
+
+
 # ------------------------------------------------------------------ the document
 
 
@@ -569,5 +594,5 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         items.extend(builder.finish())
         chars = _page_chars(lines, boxes)
         infos.append(PageInfo(number, chars, needs_ocr=chars < settings.ocr_min_chars))
-    items = merge_page_breaks(items)
+    items = merge_page_breaks(demote_heading_lists(items, len(sizes), settings))
     return Document(name, document_title(items, name), infos, items, repaired=repaired)

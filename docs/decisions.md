@@ -467,6 +467,18 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D49. A list in large type is not a set of headings
+- **Status:** Decided (the behaviour). Proposed (the value 3).
+- **Decision:** Three or more large-type headings of one level with no text between them become body text.
+- **Why:** On the real bylaw document, the cover lists past amendments in large type. Each line was read as a heading, and the last one, a registration number, became the parent of 99 of 100 chunks. The list's own text reached no chunk.
+- **Rejected:** Refusing headings that are mostly digits (the planned fix): the label would have moved to the line above. Applying the rule to bold body-size titles too: on the same document it removed two real clause titles.
+- **Cost:** A real stack of three large headings with no text between them (book, part, chapter) loses its levels, though the words stay searchable. A list of fewer than three lines is not caught.
+- **Tested (2026-12-20):** unit tests. On the real document no chunk sits under the registration number, and all 54 numbered headings remain.
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
 ## Open questions
 
 1. **Wrong answer or unnecessary refusal: which is worse?** Assumed "wrong answer is worse" for both scenarios. Insurance may deserve a looser answer because an adjuster reviews every result.
