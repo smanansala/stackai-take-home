@@ -201,6 +201,9 @@ Numbers are never reused or renumbered.
 - **Status:** Proposed
 - **Decision:** Chunk size, cap and overlap, results passed on, similarity threshold, model names for each step, OCR thresholds and the latency budget live in a settings file. The two scenarios are two settings presets on the same code.
 - **Why:** Supports D1 and lets the same code serve different use cases.
+- **History:**
+  - 2026-12-19: first version of this decision.
+  - 2026-12-19: implemented as a Pydantic model in `app/settings.py`, loaded from the file named in `RAG_SETTINGS` or from defaults. `settings/default.json` mirrors the defaults and a test keeps them equal. Only settings that existing code uses are defined; later phases add theirs.
 
 ### D24. Priority order: accuracy, then speed, then cost
 - **Status:** Open (assumed)
@@ -223,5 +226,5 @@ Numbers are never reused or renumbered.
 3. **Three-way response.** Answer, show "closest passages, not confirmed", or refuse. Raised in planning, not adopted.
 4. **How we prove it works.** Two golden sets and a generality check are assumed, not confirmed.
 5. **Table handling.** Tables are kept whole where detected. How far to go on borderless tables is undecided.
-6. **Mistral model names.** The current names for each step have not been checked against the Mistral docs.
+6. **Mistral model names.** Settings use the aliases `mistral-embed`, `mistral-small-latest` and `mistral-large-latest`. A web check on 2026-12-19 found `mistral-embed` listed as a current embedding model and the two `-latest` names in use, but the large-model name and its version were not confirmed from Mistral's own docs. Confirm against the models list for the API key in phase 4, before the first call.
 7. **Parser question for the recruiter.** Confirm that a PDF parser and an OCR engine are allowed under "no external library for search or RAG".

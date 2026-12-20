@@ -1,0 +1,67 @@
+"""Request and response models. They follow the query contract in eval/HARNESS_README.md."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class FileStatus(BaseModel):
+    file: str
+    status: Literal["ok", "error"]
+    pages: int = 0
+    chunks: int = 0
+    ocr_pages: int = 0
+    unreadable_pages: list[int] = Field(default_factory=list)
+    error: str | None = None
+
+
+class IngestResponse(BaseModel):
+    files: list[FileStatus]
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class QueryRequest(BaseModel):
+    question: str = Field(min_length=1)
+    history: list[ChatTurn] = Field(default_factory=list)
+    retrieval_only: bool = False
+
+
+class Citation(BaseModel):
+    file: str
+    page: int
+    page_start: int
+    page_end: int
+    ingested_at: str | None = None
+    ocr: bool = False
+
+
+class RetrievedChunk(BaseModel):
+    file: str
+    page_start: int
+    page_end: int
+    heading_path: list[str] = Field(default_factory=list)
+    text: str = ""
+    score: float = 0.0
+    similarity: float | None = None
+    ocr: bool = False
+
+
+class Usage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class QueryResponse(BaseModel):
+    answer: str = ""
+    refused: bool = False
+    refusal_reason: Literal["insufficient_evidence", "policy"] | None = None
+    intent: Literal["smalltalk", "question"] = "question"
+    citations: list[Citation] = Field(default_factory=list)
+    retrieved: list[RetrievedChunk] = Field(default_factory=list)
+    latency_ms: float = 0.0
+    usage: Usage = Field(default_factory=Usage)

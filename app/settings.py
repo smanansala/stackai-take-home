@@ -1,0 +1,53 @@
+"""Settings: everything that varies by document set lives here (D23)."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from pydantic import BaseModel, Field, model_validator
+
+SETTINGS_ENV_VAR = "RAG_SETTINGS"
+
+
+class Settings(BaseModel):
+    # Chunking (D11, D15)
+    chunk_target_tokens: int = Field(500, gt=0)
+    chunk_cap_tokens: int = Field(600, gt=0)
+    chunk_overlap_tokens: int = Field(60, ge=0)
+    chars_per_token: float = Field(4.0, gt=0)
+
+    # Page reading: headers, footers, headings, paragraphs
+    margin_ratio: float = Field(0.08, gt=0, lt=0.5)
+    repeat_line_ratio: float = Field(0.5, gt=0, le=1)
+    heading_size_ratio: float = Field(1.1, gt=1)
+    heading_max_chars: int = Field(150, gt=0)
+    bold_heading_max_chars: int = Field(80, gt=0)
+    paragraph_gap_ratio: float = Field(1.5, gt=0)
+
+    # OCR (D10): a page below ocr_min_chars has no text layer
+    ocr_min_chars: int = Field(20, ge=0)
+    ocr_min_confidence: float = Field(60, ge=0, le=100)
+
+    # Mistral models, one per step. Aliases; confirm against the API in phase 4.
+    embed_model: str = "mistral-embed"
+    small_model: str = "mistral-small-latest"
+    large_model: str = "mistral-large-latest"
+
+    # Where the index lives on disk
+    data_dir: str = "data"
+
+    @model_validator(mode="after")
+    def _check_sizes(self) -> "Settings":
+        if self.chunk_cap_tokens < self.chunk_target_tokens:
+            raise ValueError("chunk_cap_tokens must be at least chunk_target_tokens")
+        if self.chunk_overlap_tokens >= self.chunk_target_tokens:
+            raise ValueError("chunk_overlap_tokens must be smaller than chunk_target_tokens")
+        return self
+
+
+def load_settings(path: str | Path | None = None) -> Settings:
+    """Read settings from `path`, else from $RAG_SETTINGS, else use the defaults."""
+    chosen = path or os.environ.get(SETTINGS_ENV_VAR)
+    if not chosen:
+        return Settings()
+    return Settings.model_validate_json(Path(chosen).read_text())

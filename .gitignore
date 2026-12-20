@@ -13,3 +13,4 @@ data/
 uploads/
 index/
 eval/runs/
+.pytest_cache/
