@@ -332,3 +332,21 @@ These are the questions a reviewer is likely to ask. Each needs an answer from y
 **Order.** Generate, validate, run the phase 2 chunker, record each failure as a test marked as a known defect, then fix one defect per commit (decision-log entries D27 onward).
 
 **Extractor changes this phase expects** (each is one decision-log entry and one commit): D27 multi-column reading order, D28 decoration lines, D29 merge tiny chunks, D30 body size per page, D31 full sentences are not headings, D32 alternating footers. New settings: `column_gap_chars`, `chunk_min_tokens`, `body_size_min_chars`, `heading_sentence_min_words`. A defect that the generated documents do not reproduce is not fixed on a guess: list-label fragments and justified single-word runs seen in the real OSHA booklet and the 2021 form did not appear in the generated files, so they stay open until a generated file reproduces them.
+
+### Phase 3: keyword index, ingestion and retrieval-only query
+
+**Modules** (one per stage): `app/ocr.py` reads pages with no text layer; `app/tokenizer.py` turns text into terms; `app/bm25.py` scores; `app/store.py` keeps chunks, file records and the BM25 arrays on disk; `app/retrieval.py` runs a keyword search and returns `RetrievedChunk` objects; `app/ingest.py` ties extraction, OCR, chunking and the store together; `app/main.py` exposes them.
+
+**Ingestion.** `POST /ingest` takes one or more PDFs (multipart field `files`). For each file: hash the bytes; if the store already holds that file name with the same hash, return status `ok` with the stored counts and do not redo the work; otherwise extract, OCR the pages with no text, chunk, replace any earlier chunks for that name, and rebuild the BM25 arrays once per request. A file that cannot be read returns status `error` with a reason and does not stop the others. `ocr_pages` counts pages read by OCR; `unreadable_pages` lists pages with no text where OCR was unavailable or its mean confidence was below `ocr_min_confidence`.
+
+**OCR.** Pages flagged `needs_ocr` are rendered at 300 DPI and read with Tesseract. The text becomes paragraphs (split on blank lines) on that page, marked as OCR, and the chunks that include them carry `ocr: true`. If Tesseract is not installed, those pages are reported unreadable and ingestion continues.
+
+**Tokenizer.** Lowercase. A term is a run of letters and digits with optional inner separators (`-`, `.`, `/`, `,`), kept whole, so `HPS-C143`, `1926.451(d)(10)` parts and `$2,500` survive. A term with inner separators also adds its parts, so `hps-c143` adds `hps` and `c143`. Commas inside numbers are removed (`2,500` becomes `2500`) and the currency sign is dropped. No stemming and no stop-word list in this phase; both are tested later against the harness.
+
+**BM25.** Okapi BM25 with `bm25_k1` 1.5 and `bm25_b` 0.75 (settings), idf `ln(1 + (N - n + 0.5) / (n + 0.5))`. Each chunk is indexed as its context prefix plus text (D13). Postings are stored as NumPy arrays; scoring is a sum over query terms.
+
+**On disk.** Under `data_dir`: `chunks.jsonl` (one chunk per line), `files.json` (name, sha256, pages, chunks, ocr pages, unreadable pages, ingested_at) and `bm25.npz` plus `vocab.json`. Files are written to a temporary name and renamed. The store loads at startup.
+
+**Query.** `POST /query` with `retrieval_only: true` returns `retrieved` (top `retrieval_top_k`, default 8, best first, with `score`), `intent: "question"`, `latency_ms`, and an empty answer. Without `retrieval_only` it still answers 501 until phase 5. An empty store returns an empty `retrieved` list.
+
+**Testing.** Unit tests for the tokenizer, hand-computed BM25 scores, persistence round trip, replacing a re-ingested file, OCR on a generated scan, and the API end to end. Then `tools/ingest_folder.py` loads a scenario folder into a fresh data dir, and the harness runs retrieval-only against all four scenarios and is compared with the `baseline` adapter.

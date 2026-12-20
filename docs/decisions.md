@@ -218,6 +218,32 @@ Numbers are never reused or renumbered.
   - 2026-12-20: proposed.
   - 2026-12-20: built in `repeated_keys` (the 90 percent figure is fixed in code, not a setting) and accepted on the generated corpora.
 
+### D33. Tokenizer keeps codes whole and adds their parts
+- **Status:** Proposed
+- **Decision:** Lowercase; a term is letters and digits with optional inner `-`, `.`, `/` or `,`, kept whole, plus the parts of any term that has separators. Commas inside numbers and a leading `$` are dropped. No stemming or stop words yet.
+- **Why:** The questions turn on exact strings: form numbers, standard designations, amounts. Keeping the whole term matches them exactly, and the parts still let a query for `C143` find `HPS-C143`. Nothing here depends on a document type (D1).
+- **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). Stemming from the start (adds a rule that needs evidence).
+- **Cost:** Some noise from extra part terms. Plurals do not match singulars until stemming is tried.
+- **History:**
+  - 2026-12-20: proposed.
+
+### D34. BM25 in NumPy, stored as files, rebuilt per ingest request
+- **Status:** Proposed
+- **Decision:** Okapi BM25 (k1 1.5, b 0.75) over each chunk's context prefix plus text. The index is NumPy arrays in `bm25.npz` with the chunks in `chunks.jsonl`, rebuilt once per `/ingest` request rather than updated in place.
+- **Why:** The brief bans search libraries and vector databases and caps the corpus at 1,000 PDFs, so a full rebuild takes seconds and avoids update bugs.
+- **Rejected:** Incremental index updates (more code, no benefit at this size). A SQLite full-text index (a third-party search engine in practice).
+- **Cost:** Ingesting one file into a large store rebuilds everything. Fine under the size cap; revisit if ingestion time shows up in the harness.
+- **History:**
+  - 2026-12-20: proposed.
+
+### D35. OCR runs inside ingestion, only for pages with no text
+- **Status:** Proposed
+- **Decision:** Extend D10: ingestion OCRs each page flagged `needs_ocr` at 300 DPI and adds the text as paragraphs marked OCR. A missing Tesseract or low confidence makes the page "unreadable" and is reported, not fatal.
+- **Why:** The v2 golden sets include scanned-page questions that cannot pass without it.
+- **Cost:** OCR is slow (seconds per page) and runs on the request thread for now.
+- **History:**
+  - 2026-12-20: proposed.
+
 ---
 
 ## Retrieval
