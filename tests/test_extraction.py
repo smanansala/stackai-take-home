@@ -470,12 +470,12 @@ def paths(data, **settings):
     return [c.heading_path for c in chunk_document(extract_pdf(data, "spec.pdf", s), s)]
 
 
-TOC = [[1, "03 30 00 - Concrete Work", 1], [1, "05 50 00 - Metal Railings", 2], [1, "End", 2]]
+TOC = [[1, "03 30 00 - Concrete Work", 1], [1, "05 50 00 - Metal Railings", 2], [1, "Railings", 2]]
 
 
 def test_outline_entries_become_the_top_headings():
     last = paths(outlined_pdf(TOC))[-1]
-    assert "05 50 00 - Metal Railings" in last or "End" in last
+    assert "05 50 00 - Metal Railings" in last or "Railings" in last
     assert "Stray Banner Line" not in last
 
 
