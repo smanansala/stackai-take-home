@@ -401,3 +401,6 @@ The API key can list models but cannot call them (no billing), so this phase cov
 - **Harder questions.** More unanswerable, reworded and small-talk questions, in new files so the earlier results stay comparable.
 - **Awkward files.** Huge, empty, corrupt and password-protected PDFs.
 - **README.** Minimum Python version and current status.
+
+### Phase 9 results (2026-12-20)
+Chat page tested in a browser; it now shows search results when no answer can be generated (D42). I01 fixed by putting the file name and stated version in each passage's context (D13). Section running headers removed (D43); the short fragments on the real booklet were read and left, because merging them would cross headings. Two harder question sets added (D44). Awkward input rejected, explained or bounded (D45). PyMuPDF pinned below 2 (D46). 264 tests pass on Python 3.11. Not done: anything that needs a model, and the second real policy form, which was not available to re-read.

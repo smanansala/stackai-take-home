@@ -2,7 +2,7 @@
 
 A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
 
-> **Status: complete prototype, not yet run against the real Mistral API.** Every phase of the plan in [docs/spec.md](docs/spec.md) is built and tested (about 250 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. The model-facing parts were tested against a scripted stand-in for Mistral, because the build environment had no API key. That proves the wiring, the citation mapping and the refusal logic. It does **not** show answer quality, and the refusal thresholds and model names are untuned guesses. Run `python -m tools.smoke_real` with your key first (see "Running it"), then the evaluation harness. The page has not been opened in a browser yet.
+> **Status: complete prototype; no model has answered through it yet.** Everything in the plan in [docs/spec.md](docs/spec.md) is built and tested (264 tests): PDF reading, chunking and OCR; BM25 and embedding search with rank fusion; answers with citations; refusals; intent check, query rewrite and policy refusals; an evidence check; a chat page; request logging. **What has run for real:** reading PDFs, OCR, keyword search and the chat page. **What has only run against a scripted stand-in:** embeddings, answers, intent, rewrite and the evidence check. The Mistral key used so far can list models but every model call returns HTTP 402 (no billing). The refusal thresholds are untuned guesses.
 
 ## What it does
 
@@ -177,10 +177,12 @@ Interactive API docs are served by FastAPI at `/docs`.
 
 ## Running it
 
+Needs **Python 3.10 or newer** (tested with 3.11) and, for scanned pages, the Tesseract program.
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                   # about 250 tests, about 25 seconds, no API key needed
+pytest                                   # 264 tests, under a minute, no API key needed
 export MISTRAL_API_KEY="your-key"        # never commit the key
 python -m tools.smoke_real               # checks model names, embeddings, JSON mode and a small end-to-end search
 uvicorn app.main:app --reload            # then open http://localhost:8000
@@ -194,15 +196,25 @@ curl -s localhost:8000/query -H 'content-type: application/json' \
 
 Without a key the service still starts: `/ingest` indexes for keyword search and says so in `warnings`, and `/query` works with `"retrieval_only": true`. With a key, `/ingest` also embeds each passage (cached by text, so re-uploads cost nothing).
 
-`/ingest` takes multipart `files` and returns one status per file (pages, chunks, pages read by OCR, unreadable pages, or an error for an empty, oversized or unreadable file). Re-sending an unchanged file is skipped. The index is saved under `data/` and reloaded on start. Every ingest and query writes one JSON line to the `rag` logger.
+`/ingest` takes multipart `files` and returns one status per file (pages, chunks, pages read by OCR, unreadable pages, a warning for a damaged file that had to be repaired, or an error for an empty, oversized, password-protected, non-PDF or unreadable file). A question is 1 to 2000 characters. Re-sending an unchanged file is skipped. The index is saved under `data/` and reloaded on start. Every ingest and query writes one JSON line to the `rag` logger.
 
 Settings come from `settings/default.json`; point `RAG_SETTINGS` at another file to change them. The two refusal thresholds (`refuse_similarity`, `refuse_keyword_coverage`) are untuned guesses: tune them on the golden sets. OCR needs the Tesseract program: `brew install tesseract` (macOS) or `apt install tesseract-ocr` (Linux); without it, scanned pages are reported as unreadable and everything else still works.
 
-The chat page is a single file served by the same app: upload panel with per-file status, and answers whose citations open the cited passage when clicked.
+The chat page is a single file served by the same app: upload panel with per-file status, and answers whose citations open the cited passage when clicked. When no answer can be generated, it shows the closest passages instead, labelled as search results.
 
 ## Evaluation
 
-Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested. Keyword retrieval was scored against its baseline in phase 3 (see [docs/spec.md](docs/spec.md)); a full run with real answers has not been done yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
+Quality is measured on fixed question sets over synthetic documents with planted facts, so the right answers are known: 15 questions for each of the two scenarios, 16 and 12 more over documents that copy harder real layouts, and 17 and 16 harder reworded, unanswerable, small-talk and policy questions. Each set has a tuning split and a held-back split. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
+
+Keyword-only retrieval, 2026-12-20 (questions where the right page was in the top 5):
+
+| Set | Passed |
+| --- | --- |
+| construction, insurance | 12 of 12, 11 of 11 |
+| construction_v2, insurance_v2 | 14 of 14, 10 of 10 |
+| construction_hard, insurance_hard (reworded questions) | 3 of 6, 3 of 5 |
+
+The first four sets were used while building, so they show the system works on what it was built against, not how it does on new documents. The misses on the reworded questions are what search by meaning is meant to fix; that has not been measured. A full run with real answers has not been done.
 
 Measured per run: retrieval hit rate at 5, citation accuracy, unsupported claims, correct and false refusal rates, intent accuracy, policy compliance, and latency. A generality check then ingests a few unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
 
