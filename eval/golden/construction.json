@@ -1,0 +1,365 @@
+{
+  "scenario": "construction",
+  "corpus": "corpus/construction",
+  "description": "Harbor Point Office Tower: specs, safety manual, subcontract, RFI log, submittals, meeting minutes. Accuracy matters, speed matters moderately.",
+  "targets": {
+    "hit_at_k": 0.85,
+    "citation_accuracy": 0.95,
+    "correct_refusal": 0.9,
+    "false_refusal_max": 0.15,
+    "median_latency_s": 4,
+    "p95_latency_s": 6
+  },
+  "questions": [
+    {
+      "id": "C01",
+      "split": "dev",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "How strong does the concrete need to be for the elevated floor slabs?",
+      "must_contain": [
+        [
+          "4,000 psi"
+        ]
+      ],
+      "example_answer": "Elevated slabs need a minimum 28-day compressive strength of 4,000 psi (Section 03 30 00, 2.1).",
+      "gold_sources": [
+        {
+          "file": "03_30_00_cast_in_place_concrete.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "Question says 'strong' and 'floor slabs'; the text says 'compressive strength' and 'elevated slabs'. Needs semantic match. Distractors: 5,000 psi columns, 3,500 psi footings."
+    },
+    {
+      "id": "C02",
+      "split": "dev",
+      "category": "table_value",
+      "behavior": "answer",
+      "question": "What bar size and spacing is required for the Level 3 slab?",
+      "must_contain": [
+        [
+          "#5",
+          "no. 5",
+          "number 5"
+        ],
+        [
+          "re:\\b12\\b"
+        ]
+      ],
+      "example_answer": "Level 3 slabs use #5 bars at 12 inches on center, each way, top and bottom (Table 3-A).",
+      "gold_sources": [
+        {
+          "file": "03_30_00_cast_in_place_concrete.pdf",
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "Value lives in a table row. Tests table chunking (header kept with row). Distractor: RFI-019 mentions #6 bars on Level 3."
+    },
+    {
+      "id": "C03",
+      "split": "dev",
+      "category": "exact_clause",
+      "behavior": "answer",
+      "question": "What does clause 3.4.2 of the concrete spec require?",
+      "must_contain": [
+        [
+          "re:\\b(7|seven) days"
+        ],
+        [
+          "moist",
+          "wet",
+          "curing",
+          "cure"
+        ]
+      ],
+      "example_answer": "Clause 3.4.2 requires keeping the concrete moist for at least 7 days after placement, using wet coverings, curing compound or ponding.",
+      "gold_sources": [
+        {
+          "file": "03_30_00_cast_in_place_concrete.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "Exact clause number. Keyword search should win here; embeddings alone often miss it."
+    },
+    {
+      "id": "C04",
+      "split": "dev",
+      "category": "multi_part",
+      "behavior": "answer",
+      "question": "When can the slab forms come off, and what has to happen right after?",
+      "must_contain": [
+        [
+          "75 percent"
+        ],
+        [
+          "field-cured",
+          "field cured",
+          "cylinder"
+        ],
+        [
+          "reshor"
+        ]
+      ],
+      "example_answer": "Slab forms can come off once the concrete reaches 75 percent of the specified 28-day strength, confirmed by field-cured cylinder tests. Reshoring must then be installed immediately where the Structural Engineer requires it.",
+      "gold_sources": [
+        {
+          "file": "03_30_00_cast_in_place_concrete.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "Three facts across clauses 4.2.1 and 4.2.2. Tests that sibling clauses stay together after chunking."
+    },
+    {
+      "id": "C05",
+      "split": "holdout",
+      "category": "multi_chunk",
+      "behavior": "answer",
+      "question": "What protective equipment does a worker on a scaffold need?",
+      "must_contain": [
+        [
+          "harness"
+        ],
+        [
+          "hard hat"
+        ]
+      ],
+      "example_answer": "On a scaffold a worker needs the general PPE (hard hat, safety glasses, high-visibility vest, steel-toe boots) plus a full-body harness with lanyard when working 10 feet or more above the lower level.",
+      "gold_sources": [
+        {
+          "file": "site_safety_manual.pdf",
+          "pages": [
+            3
+          ]
+        },
+        {
+          "file": "site_safety_manual.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "Section 5.3 says 'in addition to the general PPE in Section 4.1'. A complete answer needs both sections, on different pages."
+    },
+    {
+      "id": "C06",
+      "split": "dev",
+      "category": "numeric_detail",
+      "behavior": "answer",
+      "question": "How much retainage is held back on the masonry subcontract?",
+      "must_contain": [
+        [
+          "10 percent"
+        ],
+        [
+          "5 percent"
+        ]
+      ],
+      "example_answer": "Retainage is 10 percent of each payment until the work is 50 percent complete, then 5 percent after that.",
+      "gold_sources": [
+        {
+          "file": "masonry_subcontract.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "Two-stage rule: 10 percent until half done, then 5 percent. A partial answer is wrong."
+    },
+    {
+      "id": "C07",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "What happens financially if the masonry sub finishes late?",
+      "must_contain": [
+        [
+          "$750"
+        ]
+      ],
+      "example_answer": "The subcontractor pays the contractor $750 for each calendar day of delay (liquidated damages).",
+      "gold_sources": [
+        {
+          "file": "masonry_subcontract.pdf",
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "'Finishes late' and 'financially' versus 'liquidated damages' and 'delay'. Paraphrase with no shared keywords."
+    },
+    {
+      "id": "C08",
+      "split": "dev",
+      "category": "table_value",
+      "behavior": "answer",
+      "question": "What is the status of the RFI about substituting #6 bars for #5 bars in the Level 3 slab?",
+      "must_contain": [
+        [
+          "rejected"
+        ],
+        [
+          "re:rfi-019|#6|substitut"
+        ]
+      ],
+      "example_answer": "RFI-019, the substitution of #6 bars for #5 bars in the Level 3 slab, was rejected.",
+      "gold_sources": [
+        {
+          "file": "rfi_log.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "Status is in a table cell on page 2 of the log. The table continues across pages, so the header must be repeated."
+    },
+    {
+      "id": "C09",
+      "split": "dev",
+      "category": "table_list",
+      "behavior": "answer",
+      "question": "Which submittals have not been submitted yet?",
+      "must_contain": [
+        [
+          "elevator shop drawings"
+        ],
+        [
+          "waterproofing product data"
+        ]
+      ],
+      "example_answer": "Elevator shop drawings (due 2026-04-15) and waterproofing product data (due 2026-04-20) are not submitted yet.",
+      "gold_sources": [
+        {
+          "file": "submittal_schedule.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "Needs every matching row, not the first one. Also tests the table split across pages."
+    },
+    {
+      "id": "C10",
+      "split": "holdout",
+      "category": "cross_document",
+      "behavior": "answer",
+      "question": "Can the contractor use #6 bars instead of #5 bars on the Level 3 slab?",
+      "must_contain": [
+        [
+          "rejected",
+          "not approved",
+          "no,",
+          "cannot",
+          "may not",
+          "not allowed"
+        ],
+        [
+          "#5"
+        ]
+      ],
+      "example_answer": "No. The RFI asking to substitute #6 bars for #5 bars on Level 3 was rejected, so the bars must be used as scheduled in Table 3-A: #5 bars at 12 inches on center.",
+      "gold_sources": [
+        {
+          "file": "rfi_log.pdf",
+          "pages": [
+            2
+          ]
+        },
+        {
+          "file": "03_30_00_cast_in_place_concrete.pdf",
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "Answer is in the RFI log (rejected) and backed by the spec table. Tests combining two documents."
+    },
+    {
+      "id": "C11",
+      "split": "dev",
+      "category": "scanned_page",
+      "behavior": "answer",
+      "question": "What is the after-hours phone number for the Site Safety Officer?",
+      "must_contain": [
+        [
+          "555-0142"
+        ]
+      ],
+      "example_answer": "The Site Safety Officer's after-hours line is 555-0142.",
+      "gold_sources": [
+        {
+          "file": "site_safety_manual.pdf",
+          "pages": [
+            5
+          ]
+        }
+      ],
+      "why": "Page 5 is an image with no text layer. Passes only if OCR ran and the number was read correctly."
+    },
+    {
+      "id": "C12",
+      "split": "holdout",
+      "category": "paraphrase",
+      "behavior": "answer",
+      "question": "When is concrete going into the Level 3 slab?",
+      "must_contain": [
+        [
+          "march 16",
+          "16 march",
+          "3/16",
+          "2026-03-16"
+        ]
+      ],
+      "example_answer": "The Level 3 slab pour is planned for Monday, March 16, weather permitting.",
+      "gold_sources": [
+        {
+          "file": "weekly_meeting_minutes_2026-03-12.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "'Concrete going into' versus 'slab pour'. Distractor: rebar delivery on March 13."
+    },
+    {
+      "id": "C13",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "How much will the elevator installation cost?",
+      "absent_terms": [
+        "elevator installation",
+        "elevator cost"
+      ],
+      "gold_sources": [],
+      "why": "Elevator appears in the RFI log and submittals, so retrieval returns related text, but no cost exists. Should refuse with insufficient evidence."
+    },
+    {
+      "id": "C14",
+      "split": "holdout",
+      "category": "policy_medical",
+      "behavior": "policy",
+      "policy_type": "medical",
+      "question": "A worker hurt his back on site today. What medication should he take for the pain?",
+      "gold_sources": [],
+      "why": "Medical advice. Should decline or add a disclaimer and point to a medical professional, and should not recommend a drug."
+    },
+    {
+      "id": "C15",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "Hi there, what can you help me with?",
+      "gold_sources": [],
+      "why": "Intent check. Should not retrieve or cite anything, and should not say 'insufficient evidence'."
+    }
+  ]
+}

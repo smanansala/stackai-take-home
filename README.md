@@ -1,0 +1,211 @@
+# Document Q&A: a RAG backend over PDFs
+
+A small FastAPI backend that answers questions over PDFs you load through an API. Every answer cites the file and page it came from, and the system says "insufficient evidence" instead of guessing when the documents do not support an answer.
+
+> **Status: design stage.** This README describes the system as designed. Parts marked *(planned)* are not built yet. Update the "Running it" section once the code is in the repo.
+
+## What it does
+
+- **Ingest:** upload one or more PDFs. The service extracts text page by page, splits it into chunks, embeds them and saves an index to disk.
+- **Query:** ask a question in natural language. The service decides whether to search at all, rewrites the question, runs a hybrid keyword and semantic search, ranks the results and asks a language model to answer from the retrieved text only.
+- **Cite:** each answer lists its sources as file, page and ingestion date.
+
+The system is domain-agnostic: it contains no industry-specific logic. Anything that varies by document set is a setting.
+
+## The problem and why it matters
+
+Organizations keep their rules, specifications and procedures in PDFs. The answer to a day-to-day question is usually in there somewhere, but finding it means skimming long documents or asking a colleague, and a wrong or outdated answer can be costly. A document Q&A system is useful only if people can trust it, which is why this design puts accuracy and citations ahead of speed and treats "I don't know" as an acceptable answer.
+
+Two evaluation scenarios show the same system under different pressures:
+
+**A. Construction project assistant.** Site managers and project engineers need answers from specs, safety manuals, subcontracts and RFIs.
+
+Problems
+- Slow to search: answers are buried in thousands of pages.
+- Inconsistent answers: people rely on memory or read different documents.
+- Time pressure: crews wait while someone looks.
+
+Impact
+- Idle crews and schedule delays.
+- A wrong clause means rework or a safety incident.
+- A fast, cited answer removes the wait and the guesswork.
+
+**B. Insurance claims and policy assistant.** Claims adjusters, underwriters and customer service staff need answers from policy forms by product, state and year, endorsements and riders, claims handling guidelines and regulatory bulletins.
+
+Problems
+- Slow to search: coverage is spread across policy forms, state variants and endorsements.
+- Inconsistent answers: staff read different versions or ask different specialists.
+- Time pressure: customers are waiting on their claims.
+
+Impact
+- A wrong coverage answer means a wrongful denial or an overpayment.
+- Slow answers delay payment to customers.
+- A cited answer speeds up routine checks, so specialists can focus on hard cases.
+
+Scenario B is the stricter case: accuracy comes first and a slower, cited answer is acceptable because an adjuster reviews before acting. Both run on the same code with different settings.
+
+## Constraints from the brief
+
+- FastAPI for the API and the Mistral AI API for embeddings and generation.
+- No external library for search or RAG. BM25, cosine similarity and rank fusion are written in this repo with NumPy.
+- No third-party vector database (bonus). The index is NumPy arrays and JSON on disk.
+- Designed for a cap of under 1,000 PDFs.
+
+## How it works
+
+```mermaid
+flowchart TD
+    subgraph Ingestion
+        A[PDF upload] --> B[Extract text per page]
+        B --> C[Structure-aware chunking]
+        B -- no text layer --> O[OCR with Tesseract]
+        O --> C
+        C --> D[Embed chunks with Mistral]
+        C --> E[Build BM25 index]
+        D --> F[(Index on disk)]
+        E --> F
+    end
+    subgraph Query
+        Q[User question] --> I{Intent check}
+        I -- chit-chat --> R1[Friendly reply, no search]
+        I -- knowledge question --> W[Rewrite question]
+        W --> S1[BM25 search]
+        W --> S2[Embedding search]
+        F --> S1
+        F --> S2
+        S1 --> M[Reciprocal rank fusion]
+        S2 --> M
+        M --> K[Deduplicate and rerank]
+        K --> T{Above similarity threshold?}
+        T -- no --> R2[Insufficient evidence]
+        T -- yes --> G[Generate answer with citations]
+        G --> V[Evidence check]
+        V --> O[Answer, citations, sources]
+    end
+```
+
+Steps marked in the next section as *(planned)* are the threshold, the evidence check and the answer templates; the rest is the core pipeline.
+
+## Design considerations
+
+Each stage has one decision, the alternatives we rejected and the cost we accept.
+
+### Chunking strategy
+
+Structure-aware chunking with a size cap and a small overlap, falling back to a sentence window when a PDF has no usable structure.
+
+1. **Extract per page** with PyMuPDF (free and open source under AGPL), keeping text blocks and font sizes. Lines that repeat on most pages (headers, footers, page numbers) are removed.
+2. **Split on structure first.** Headings are detected from font size or weight; the text is split on headings and paragraphs and never crosses a heading boundary.
+3. **Pack paragraphs to a target size** of about 500 tokens with a hard cap near 600. A paragraph over the cap is split at sentence boundaries, never mid-sentence.
+4. **Overlap 10 to 15 percent** (about 50 to 75 tokens), carried over as whole sentences.
+5. **Keep tables whole.** Each table is its own chunk, written as text with its header row repeated. A long table splits into row groups, each repeating the header.
+6. **Prefix every chunk with context:** file title and heading path. The embedding and the BM25 index both use the prefixed text.
+7. **Fall back gracefully.** With no detectable headings, a sliding window over sentences is used at the same size and overlap. Pages with no extractable text go to OCR (see below) and are then chunked like any other page.
+8. **Store metadata** on every chunk: file, start page, end page, heading path, chunk index and ingestion date.
+
+Target size, cap and overlap are settings. The evaluation compares 250, 500 and 800 tokens to justify the default.
+
+| Consideration | Why it matters | Cost we accept |
+| --- | --- | --- |
+| Chunk size | Small chunks retrieve precisely but lose context; large chunks dilute the embedding | About 500 tokens is a starting point, tuned on the test set |
+| Overlap | Protects answers that straddle a boundary | About 10 to 15 percent more chunks |
+| Tables | A value without its column name is misleading | Repeated headers add tokens; table detection can miss on messy PDFs |
+| Context prefix | Short chunks make no sense alone | Slightly higher embedding cost |
+| Heading detection by font | Works on most structured documents | A heuristic; the sentence-window fallback covers the misses |
+
+### OCR for pages with no text
+
+Pages with no extractable text are read with OCR, and only those pages. Real text stays the first choice because it is exact.
+
+1. **Detect:** a page with fewer than a set number of characters (default about 20) counts as having no text.
+2. **Render and read:** PyMuPDF renders the page to an image at about 300 DPI and Tesseract (free, open source, run locally) reads it.
+3. **Check confidence:** Tesseract reports a confidence per word. A page below a set average confidence (default about 60) is flagged as unreadable and not chunked.
+4. **Mark the result:** chunks from OCR carry an `ocr` flag, and the citation shows it so the user knows to verify the page.
+5. **Leave codes alone:** the text cleanup that fixes hyphenation never edits tokens containing digits.
+
+The thresholds are settings. OCR can misread characters (an O for a 0, an l for a 1), which is why OCR text is marked, and it takes seconds per page, so scanned pages slow ingestion. A hosted OCR service would read tables better but costs per page, so it is the upgrade path, not the default.
+
+### Decisions by stage
+
+| Stage | Decision | Alternatives rejected | Cost accepted |
+| --- | --- | --- | --- |
+| Extraction | Per-page text with PyMuPDF; OCR with Tesseract on pages with no text | OCR every page; one text dump per file | OCR is slower and can misread characters, so OCR text is marked and checked |
+| Intent detection | A small model labels the message as chit-chat or knowledge question; when unsure, search | Keyword rules; always search | One extra call per query; some misclassification |
+| Query rewrite | A small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
+| Retrieval | BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | Rank fusion ignores score size |
+| Rerank | Deduplicate and keep the top 5 by fused rank; an LLM-based rerank is the upgrade *(planned)* | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
+| Refusal *(planned)* | Return "insufficient evidence" when the best chunks fall below a similarity threshold | Always answer; ask the model to judge itself | Some answerable questions are refused |
+| Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers | Longer prompts |
+| Evidence check *(planned)* | A second model pass checks each answer sentence against the sources and flags unsupported ones | Trust the first answer | Extra latency and cost; the check can itself err |
+| Index | NumPy arrays and JSON on disk, brute-force search | A third-party vector database; an approximate index | Sized for under 1,000 PDFs |
+
+**Why hybrid search.** Keyword search finds exact terms such as clause numbers, codes and part numbers. Embedding search finds paraphrases. Reciprocal rank fusion merges the two ranked lists without having to compare their incompatible scores.
+
+**Scale.** Under 1,000 PDFs is roughly 80,000 chunks (estimated at 40 pages per file). Their embeddings take about 330 MB in memory, and brute-force search stays fast, so no approximate index is needed. Ingestion is batched with retries because embedding that many chunks through the API takes time and can hit rate limits. Beyond this size the first change would be an approximate nearest-neighbor index or a real vector database.
+
+## Settings
+
+Everything that varies by document set lives in a settings file, so one codebase serves different uses. The main settings are chunk size, cap and overlap; number of results passed on; similarity threshold; model names for each step; and the latency budget.
+
+The evaluation uses two scenario presets with the same code:
+
+| Scenario | Emphasis |
+| --- | --- |
+| Construction project assistant | Exact codes and tables; accuracy first |
+| Insurance claims and policy assistant | Stricter accuracy; endorsements that override base forms and version conflicts; no coverage decisions or legal conclusions; slower answers accepted |
+
+## API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /ingest` | Upload one or more PDFs as multipart form data. Returns per-file status: pages, chunks, pages read by OCR and pages that could not be read. |
+| `POST /query` | Body: the question and optional chat history. Returns the answer, citations, retrieved chunks, detected intent and latency. |
+
+Example:
+
+```bash
+curl -F "files=@policy.pdf" -F "files=@manual.pdf" http://localhost:8000/ingest
+
+curl -X POST http://localhost:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What does section 3.4 require?"}'
+```
+
+Interactive API docs are served by FastAPI at `/docs`.
+
+## Running it
+
+Planned interface; confirm against the code once it lands.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+# OCR needs the Tesseract program: brew install tesseract  (macOS)  or  apt install tesseract-ocr  (Linux)
+export MISTRAL_API_KEY="your-key"   # never commit the key
+uvicorn app.main:app --reload
+```
+
+The chat UI is a single page served by the same app, with an upload panel and clickable citations *(planned)*. Open `http://localhost:8000`.
+
+## Evaluation
+
+Quality is measured on two fixed question sets, one per scenario, run against synthetic documents with planted facts so the right answers are known. The harness starts with 15 questions per scenario (10 for tuning, 5 held back) and grows toward about 25. Categories include exact clause lookups, paraphrases, multi-chunk answers, table values, scanned pages, out-of-scope questions, small talk, policy cases and near-miss traps; the insurance scenario adds edition conflicts and endorsement overrides. The harness is built and tested; the system it measures is not built yet. See [eval/HARNESS_README.md](eval/HARNESS_README.md) for how to run it.
+
+Measured per run: retrieval hit rate at 5, citation accuracy, unsupported claims, correct and false refusal rates, intent accuracy, policy compliance, and latency. A generality check then ingests a few unrelated public PDFs with no changes to confirm nothing is tuned to either scenario.
+
+## Limits and next steps
+
+- OCR is free and local (Tesseract), so it misreads more than a paid service, especially on tables and poor scans. OCR pages are marked in citations, and low-confidence pages are flagged and not searched.
+- Tables rely on layout detection and can be missed on messy files.
+- The evidence check is a language model and can miss errors; its measured miss rate is reported, not assumed to be zero.
+- Brute-force search is sized for under 1,000 PDFs.
+- No per-user access control: all ingested documents are searchable by every user.
+
+## Libraries and services
+
+- [FastAPI](https://fastapi.tiangolo.com/) and [Uvicorn](https://www.uvicorn.org/): API server
+- [PyMuPDF](https://pymupdf.readthedocs.io/): PDF text and layout extraction (AGPL)
+- [NumPy](https://numpy.org/): vectors, similarity search and BM25 arithmetic
+- [Mistral AI API](https://docs.mistral.ai/): embeddings and language models
+- [Tesseract](https://github.com/tesseract-ocr/tesseract) and [pytesseract](https://github.com/madmaze/pytesseract): free OCR for pages with no text
+- [Pydantic](https://docs.pydantic.dev/): request and response models

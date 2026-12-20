@@ -1,0 +1,190 @@
+{
+  "construction": {
+    "03_30_00_cast_in_place_concrete.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "site_safety_manual.pdf": {
+      "pages": 5,
+      "scanned_pages": [
+        5
+      ]
+    },
+    "masonry_subcontract.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "rfi_log.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "submittal_schedule.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "weekly_meeting_minutes_2026-03-12.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "05_12_00_structural_steel_framing.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "05_50_00_metal_fabrications.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "06_10_00_rough_carpentry.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "07_21_00_thermal_insulation.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "07_52_00_modified_bituminous_roofing.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "07_92_00_joint_sealants.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "08_11_13_hollow_metal_doors_and_frames.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "08_44_13_glazed_aluminum_curtain_walls.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "09_29_00_gypsum_board.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "09_91_00_painting.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "22_11_00_facility_water_distribution.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "23_05_00_hvac_general_requirements.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "26_05_00_electrical_general_requirements.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "electrical_subcontract.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "drywall_subcontract.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "hvac_subcontract.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "crane_and_rigging_plan.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "excavation_safety_plan.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "weekly_meeting_minutes_2026-03-05.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "weekly_meeting_minutes_2026-03-19.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "weekly_meeting_minutes_2026-03-26.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    }
+  },
+  "insurance": {
+    "HO3_homeowners_form_2023.pdf": {
+      "pages": 5,
+      "scanned_pages": []
+    },
+    "HO3_homeowners_form_2022.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "OH114_ohio_water_backup_endorsement.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "OH_state_deductible_schedule.pdf": {
+      "pages": 1,
+      "scanned_pages": []
+    },
+    "claims_handling_guidelines.pdf": {
+      "pages": 4,
+      "scanned_pages": [
+        4
+      ]
+    },
+    "regulatory_bulletin_2024_07.pdf": {
+      "pages": 1,
+      "scanned_pages": []
+    },
+    "HO4_renters_form_2023.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "IA210_iowa_water_backup_endorsement.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "TX305_texas_wind_hail_endorsement.pdf": {
+      "pages": 2,
+      "scanned_pages": []
+    },
+    "regulatory_bulletin_2022_11.pdf": {
+      "pages": 1,
+      "scanned_pages": []
+    },
+    "regulatory_bulletin_2023_03.pdf": {
+      "pages": 1,
+      "scanned_pages": []
+    },
+    "PA100_personal_auto_form_2023.pdf": {
+      "pages": 5,
+      "scanned_pages": []
+    },
+    "CP200_commercial_property_form_2023.pdf": {
+      "pages": 5,
+      "scanned_pages": []
+    },
+    "claims_subrogation_and_salvage.pdf": {
+      "pages": 3,
+      "scanned_pages": []
+    },
+    "claims_estimates_and_reserves.pdf": {
+      "pages": 3,
+      "scanned_pages": []
+    },
+    "complaint_handling_procedure.pdf": {
+      "pages": 3,
+      "scanned_pages": []
+    },
+    "underwriting_guidelines.pdf": {
+      "pages": 4,
+      "scanned_pages": []
+    },
+    "agent_handbook.pdf": {
+      "pages": 3,
+      "scanned_pages": []
+    }
+  }
+}

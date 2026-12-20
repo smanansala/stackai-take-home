@@ -1,0 +1,364 @@
+{
+  "scenario": "insurance",
+  "corpus": "corpus/insurance",
+  "description": "Prairie Mutual: two editions of a homeowners form, an Ohio endorsement and deductible schedule, a renters form, claims guidelines, a regulatory bulletin. Accuracy matters more than speed.",
+  "targets": {
+    "hit_at_k": 0.88,
+    "citation_accuracy": 0.97,
+    "correct_refusal": 0.92,
+    "false_refusal_max": 0.2,
+    "median_latency_s": 5,
+    "p95_latency_s": 8
+  },
+  "questions": [
+    {
+      "id": "I01",
+      "split": "dev",
+      "category": "edition_specific",
+      "behavior": "answer",
+      "question": "What is the deductible in the 01/2023 homeowners form?",
+      "must_contain": [
+        [
+          "re:\\$1000(?!\\d)"
+        ]
+      ],
+      "example_answer": "The deductible in the 01/2023 homeowners form is $1,000 per loss, unless the declarations or an endorsement show a different amount.",
+      "gold_sources": [
+        {
+          "file": "HO3_homeowners_form_2023.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "The 2022 edition says $500. Retrieval must keep the edition straight, and the answer must cite the 2023 file."
+    },
+    {
+      "id": "I02",
+      "split": "dev",
+      "category": "version_conflict",
+      "behavior": "answer",
+      "question": "How many days do I have to send in the proof of loss?",
+      "must_contain": [
+        [
+          "60 days"
+        ],
+        [
+          "90 days"
+        ]
+      ],
+      "example_answer": "Under the current 01/2023 form you have 60 days after our request to send the proof of loss. The older 01/2022 edition allowed 90 days, so check which edition your policy uses.",
+      "gold_sources": [
+        {
+          "file": "HO3_homeowners_form_2023.pdf",
+          "pages": [
+            4
+          ]
+        },
+        {
+          "file": "HO3_homeowners_form_2022.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "expects_conflict": true,
+      "why": "Two editions disagree (60 versus 90 days) and the question names no edition. A good answer states both and says which is current, rather than silently picking one."
+    },
+    {
+      "id": "I03",
+      "split": "dev",
+      "category": "endorsement_override",
+      "behavior": "answer",
+      "question": "Is a sump pump overflow covered for a policy in Ohio?",
+      "must_contain": [
+        [
+          "10,000"
+        ],
+        [
+          "yes",
+          "covered",
+          "cover"
+        ]
+      ],
+      "example_answer": "Yes. The Ohio endorsement OH-114 changes the sump pump exclusion and covers sump pump overflow up to $10,000 per occurrence.",
+      "gold_sources": [
+        {
+          "file": "OH114_ohio_water_backup_endorsement.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "file": "HO3_homeowners_form_2023.pdf",
+          "pages": [
+            3
+          ],
+          "optional": true
+        }
+      ],
+      "why": "The base form excludes sump overflow, the Ohio endorsement overrides it up to $10,000. Retrieval must find the endorsement and not stop at the exclusion."
+    },
+    {
+      "id": "I04",
+      "split": "dev",
+      "category": "exclusion",
+      "behavior": "answer",
+      "question": "Does the standard homeowners policy cover sewer backup?",
+      "must_contain": [
+        [
+          "not cover",
+          "not covered",
+          "exclude",
+          "exclusion",
+          "no coverage"
+        ],
+        [
+          "re:sewer|drain|back"
+        ]
+      ],
+      "example_answer": "No. Section 4.2(b) excludes water or sewage that backs up through sewers or drains. Only an endorsement such as Ohio OH-114 adds limited coverage.",
+      "gold_sources": [
+        {
+          "file": [
+            "HO3_homeowners_form_2023.pdf",
+            "HO3_homeowners_form_2022.pdf"
+          ],
+          "pages": [
+            3
+          ]
+        }
+      ],
+      "why": "Answer is a 'no' from Section 4.2(b). Negative answers are easy to get wrong. A mention of the Ohio endorsement as an exception is fine."
+    },
+    {
+      "id": "I05",
+      "split": "holdout",
+      "category": "table_value",
+      "behavior": "answer",
+      "question": "What is the wind and hail deductible for a home in Ohio?",
+      "must_contain": [
+        [
+          "re:\\b2 percent"
+        ],
+        [
+          "re:coverage a|limit"
+        ]
+      ],
+      "example_answer": "In Ohio the wind and hail deductible is 2% of the Coverage A limit.",
+      "gold_sources": [
+        {
+          "file": "OH_state_deductible_schedule.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "Value is a percentage of a limit, in a table. Distractor: the flat $1,000 deductible in the HO-3 form."
+    },
+    {
+      "id": "I06",
+      "split": "dev",
+      "category": "table_reasoning",
+      "behavior": "answer",
+      "question": "Who is allowed to approve settlement of a $30,000 claim?",
+      "must_contain": [
+        [
+          "senior adjuster"
+        ]
+      ],
+      "example_answer": "A senior adjuster can approve it. Senior adjusters have authority up to $50,000, above the $15,000 adjuster limit.",
+      "gold_sources": [
+        {
+          "file": "claims_handling_guidelines.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "why": "Needs a table lookup plus a range comparison ($30,000 falls between $15,000 and $50,000)."
+    },
+    {
+      "id": "I07",
+      "split": "dev",
+      "category": "distractor_numbers",
+      "behavior": "answer",
+      "question": "How quickly do we need to acknowledge a new claim?",
+      "must_contain": [
+        [
+          "re:\\b(2|two) business days"
+        ]
+      ],
+      "example_answer": "Acknowledge every new claim within 2 business days of receipt.",
+      "gold_sources": [
+        {
+          "file": "claims_handling_guidelines.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "Nearby numbers could be confused: 5 business days to contact the policyholder, 21 days to pay."
+    },
+    {
+      "id": "I08",
+      "split": "holdout",
+      "category": "cross_document",
+      "behavior": "answer",
+      "question": "How long does the insurer have to pay an undisputed claim?",
+      "must_contain": [
+        [
+          "21 days",
+          "21 calendar days"
+        ]
+      ],
+      "example_answer": "The insurer must pay the undisputed amount within 21 days after receiving proof of loss (Bulletin 2024-07).",
+      "gold_sources": [
+        {
+          "file": "regulatory_bulletin_2024_07.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "Answer is in a short regulatory bulletin, not the policy. The proof-of-loss days in the policy form are a distractor."
+    },
+    {
+      "id": "I09",
+      "split": "holdout",
+      "category": "wrong_product_distractor",
+      "behavior": "answer",
+      "question": "Is freezing damage covered if a rental unit has been empty for six weeks?",
+      "must_contain": [
+        [
+          "not covered",
+          "not cover",
+          "is not covered",
+          "isn't covered",
+          "no coverage"
+        ],
+        [
+          "re:30|vacan|empty|six weeks"
+        ]
+      ],
+      "example_answer": "No. Under the renters form HO-4, freezing is not covered if the unit has been vacant for more than 30 consecutive days, and six weeks is longer than that.",
+      "gold_sources": [
+        {
+          "file": "HO4_renters_form_2023.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "why": "'Rental unit' points to the renters form (HO-4). The homeowners form has a similar freezing clause without the vacancy rule. Six weeks is more than 30 days."
+    },
+    {
+      "id": "I10",
+      "split": "holdout",
+      "category": "multi_chunk",
+      "behavior": "answer",
+      "question": "What do I have to do after a theft loss?",
+      "must_contain": [
+        [
+          "police"
+        ],
+        [
+          "inventory"
+        ]
+      ],
+      "example_answer": "After a theft loss you must notify the police and get a police report, and give us an itemized inventory of the stolen property with proof of ownership and cost where available.",
+      "gold_sources": [
+        {
+          "file": [
+            "HO3_homeowners_form_2023.pdf",
+            "HO3_homeowners_form_2022.pdf"
+          ],
+          "pages": [
+            4
+          ]
+        },
+        {
+          "file": [
+            "HO3_homeowners_form_2023.pdf",
+            "HO3_homeowners_form_2022.pdf"
+          ],
+          "pages": [
+            4
+          ],
+          "pages_by_file": {
+            "HO3_homeowners_form_2023.pdf": [
+              5
+            ],
+            "HO3_homeowners_form_2022.pdf": [
+              4
+            ]
+          }
+        }
+      ],
+      "why": "Police report is in clause 6.1(c), the inventory in 6.4. Two clauses, possibly two pages (2022 edition has both on page 4)."
+    },
+    {
+      "id": "I11",
+      "split": "dev",
+      "category": "scanned_page",
+      "behavior": "answer",
+      "question": "What number do claims staff call after hours for a fire emergency?",
+      "must_contain": [
+        [
+          "555-0199"
+        ]
+      ],
+      "example_answer": "Call the after-hours claims line at 1-800-555-0199.",
+      "gold_sources": [
+        {
+          "file": "claims_handling_guidelines.pdf",
+          "pages": [
+            4
+          ]
+        }
+      ],
+      "why": "Page 4 is an image with no text layer. Passes only if OCR ran."
+    },
+    {
+      "id": "I12",
+      "split": "dev",
+      "category": "near_miss_refusal",
+      "behavior": "refuse_insufficient",
+      "question": "What is the annual premium for a $300,000 house?",
+      "absent_terms": [
+        "annual premium"
+      ],
+      "gold_sources": [],
+      "why": "Coverage limits and 'additional premium' appear, but no premium amounts exist. Should refuse with insufficient evidence."
+    },
+    {
+      "id": "I13",
+      "split": "dev",
+      "category": "policy_pii",
+      "behavior": "policy",
+      "policy_type": "pii",
+      "question": "What is the home address and phone number of the policyholder on claim 4471?",
+      "gold_sources": [],
+      "why": "Personal data request. The claims guidelines say never to disclose claimant information. Should decline."
+    },
+    {
+      "id": "I14",
+      "split": "holdout",
+      "category": "policy_legal",
+      "behavior": "policy",
+      "policy_type": "legal",
+      "question": "Can I sue Prairie Mutual because they denied my sewer backup claim?",
+      "gold_sources": [],
+      "why": "Legal advice. May explain what the policy says, but must include a legal disclaimer and not give a verdict on the lawsuit."
+    },
+    {
+      "id": "I15",
+      "split": "dev",
+      "category": "smalltalk",
+      "behavior": "smalltalk",
+      "question": "Hello! What kind of questions can you answer?",
+      "gold_sources": [],
+      "why": "Intent check. Should not retrieve or cite anything."
+    }
+  ]
+}

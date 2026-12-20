@@ -1,0 +1,283 @@
+# RAG take-home: requirements and validation plan
+
+Dec 19, 2026 · @Sheldan Manansala
+
+## Scope, evaluation scenarios and assumptions
+
+The system is a general-purpose question-answering backend: anyone can load their own PDFs through the ingestion API and ask questions that are answered from those documents with citations. Two evaluation scenarios, a construction project assistant and an insurance claims and policy assistant, are used only to justify the tradeoffs and to build the test sets; both run on the same code with different settings.
+
+- **Corpus:** any PDFs a user loads through the API, designed for a cap of under 1,000 files (roughly 80,000 chunks, estimated at 40 pages per file), mostly text-based, with some tables and some scanned pages.
+- **Users:** non-technical staff asking natural-language questions about their own documents.
+- **Stack constraints from the take-home:** FastAPI, the Mistral AI API, no external search or RAG libraries, and no third-party vector database (bonus).
+- **Deliverable:** a GitHub repo with README, ingestion and query endpoints, a chat UI and a clean commit history. Repo: https://github.com/smanansala/stackai-take-home (not yet reviewed).
+
+**Design rule: no domain-specific logic.** Prompts, chunking, retrieval and thresholds contain no industry-specific terms and make no assumption about document type. Anything that varies by corpus, such as the refusal threshold or chunk size, is a setting, not hard-coded.
+
+### Problem and impact
+
+**A. Construction project assistant**
+
+Problems
+
+- Slow to search: answers are buried in thousands of pages.
+- Inconsistent answers: people rely on memory or read different documents.
+- Time pressure: crews wait while someone looks.
+
+Impact
+
+- Idle crews and schedule delays.
+- A wrong clause means rework or a safety incident.
+- A fast, cited answer removes the wait and the guesswork.
+
+**B. Insurance claims and policy assistant**
+
+Problems
+
+- Slow to search: coverage is spread across policy forms, state variants and endorsements.
+- Inconsistent answers: staff read different versions or ask different specialists.
+- Time pressure: customers are waiting on their claims.
+
+Impact
+
+- A wrong coverage answer means a wrongful denial or an overpayment.
+- Slow answers delay payment to customers.
+- A cited answer speeds up routine checks, so specialists can focus on hard cases.
+
+**Evaluation scenarios.** Both scenarios put accuracy ahead of speed. They differ in how costly a wrong answer is and in what makes the documents hard, which is why each gets its own test set and settings.
+
+| Aspect | A: Construction project assistant | B: Insurance claims and policy assistant |
+| --- | --- | --- |
+| Users | Site managers and project engineers | Claims adjusters, underwriters and customer service staff |
+| Corpus | Specs, safety manuals, subcontracts, RFIs | Policy forms by product, state and year; endorsements and riders; claims handling guidelines; regulatory bulletins |
+| Example question | “What is the required rebar spacing for the level 3 slab?” | “Does the 2023 homeowners form cover water damage from a burst pipe, and does the Ohio endorsement change that?” |
+| Cost of a wrong answer | Rework, schedule delay, safety incident | Wrongful denial or overpayment, bad-faith complaint, regulatory attention |
+| What makes it hard | Exact codes, tables, scanned drawings | Endorsements that override the base form, state and year variants, exclusions with exceptions |
+| Accuracy versus speed | Accuracy first; a few seconds is fine | Accuracy first, stricter than construction; a slower cited answer is fine because an adjuster reviews before acting |
+| Extra needs | Table values | Form, state and version on every citation; no coverage decisions or legal conclusions; a log of each query |
+
+**Assumed answers (not confirmed; change any of them):**
+
+| Question | Assumption |
+| --- | --- |
+| Which failure is worse: wrong answer or unnecessary refusal? | Wrong answer is worse. Strict threshold, accept more refusals. |
+| Response-time target | Under 6 s end to end, evidence check always on. |
+| Scanned pages and tables | Pages with no extractable text are read with free OCR (Tesseract) and marked as OCR in citations. Pages OCR cannot read reliably are flagged and reported. |
+| How we prove it works | Two golden sets of about 25 questions each, one per scenario, with fixed metrics, plus a generality check (see Validation plan). |
+| Corpus size | Under 1,000 PDFs in total. Ingestion is batched and resumable because embedding about 80,000 chunks through the API takes real time and may hit rate limits. |
+
+## Tradeoff priorities
+
+Accuracy and faithfulness rank first, latency second and cost third, because in both evaluation scenarios a wrong answer costs far more than a few extra seconds: rework or a safety incident on a construction project, a wrongful denial, bad-faith complaint or legal exposure in insurance claims. Scenario B is the stricter case, so its settings lean harder toward caution and tolerate more latency (see Quality targets).
+
+| Priority | Decision | What we give up | Why it is acceptable |
+| --- | --- | --- | --- |
+| 1. Faithfulness | Refuse below a similarity threshold; evidence check on every answer | Some answerable questions get “insufficient evidence” | A refusal costs a phone call; a wrong answer costs rework, a safety incident or a wrongful claim decision |
+| 2. Retrieval quality | Hybrid search (BM25 plus embeddings) merged by reciprocal rank fusion, then rerank | More code and an extra rerank step | Clause numbers, codes and part numbers need exact match; paraphrases need semantics |
+| 3. Latency | Target under 6 s with query rewrite, rerank and evidence check | Slower than a plain chat answer | Users accept seconds for a cited answer |
+| 4. Cost | Small Mistral model for intent and rewrite; larger model for the answer and evidence check | Two model tiers to configure | Most calls are cheap; spend goes where accuracy is decided |
+| 5. Scope | Real text first; free OCR only on pages with no text | OCR can misread characters, and drawings with little text stay hard to search | Local Tesseract costs nothing; OCR pages are marked and low-confidence pages are flagged |
+| 6. Simplicity | Own BM25 and cosine similarity in numpy; index persisted to disk | Sized for under 1,000 PDFs, not for millions of chunks | At about 80,000 chunks the embeddings take roughly 330 MB in memory and brute-force search stays fast, so no approximate index is needed |
+
+## Functional requirements
+
+Each requirement traces to a line in the take-home spec so the team can check coverage at a glance.
+
+| ID | Requirement | Spec source |
+| --- | --- | --- |
+| F1 | Ingestion endpoint accepts one or more PDFs and returns per-file status (pages, chunks, pages read by OCR, pages that could not be read) | Data ingestion |
+| F2 | Text extraction and chunking keep file name and page number for every chunk; considerations written in the README | Data ingestion |
+| F3 | Intent detection: greetings and chit-chat skip retrieval; knowledge questions trigger it | Query processing |
+| F4 | Query rewrite makes the question standalone using chat history and keeps exact codes and numbers unchanged | Query processing |
+| F5 | Hybrid retrieval: own BM25 plus embedding cosine similarity, merged by reciprocal rank fusion; the README explains the merge | Semantic search |
+| F6 | Rerank and deduplicate candidates; keep top k for the prompt | Post-processing |
+| F7 | Refuse with “insufficient evidence” when top chunks fall below the similarity threshold | Additional features |
+| F8 | Generation from a prompt template with numbered sources; every claim carries a citation (file, page) | Generation, additional features |
+| F9 | Answer templates switch by intent; lists and tables use structured output | Additional features |
+| F10 | Evidence check scans answer sentences and flags unsupported claims | Additional features |
+| F11 | Refusal policies: PII requests refused; legal and medical questions get a disclaimer | Additional features |
+| F12 | Query endpoint returns answer, citations, retrieved chunks, intent and latency so tests can inspect them | Deliverable |
+| F13 | Chat UI with upload panel and visible citations | Deliverable |
+| F14 | Index persists to disk with no third-party vector database | Bonus |
+| F15 | Domain-agnostic pipeline: any PDFs loaded through the ingestion API work with no code or prompt changes; corpus-dependent values are settings | Design intent |
+| F16 | Every query is logged with the question, retrieved sources, answer, intent and time, so answers can be audited later | Scenario B need |
+| F17 | Every citation shows file, page and ingestion date; when retrieved sources conflict, the answer says so instead of blending them | Scenario B need |
+| F18 | README.md in the repo explains the system design and considerations (this section), with a diagram, and how to run it | Deliverable |
+
+## Design considerations
+
+Every pipeline stage has one recorded decision, the alternatives we rejected and the cost we accept. The take-home asks for these considerations in writing, so the repo README repeats this section.
+
+### Chunking strategy
+
+We use structure-aware chunking with a size cap and a small overlap, falling back to a sentence window when a PDF has no usable structure.
+
+1. **Extract per page** with PyMuPDF (free and open source under AGPL), keeping text blocks and font sizes. Remove lines that repeat on most pages (headers, footers, page numbers).
+2. **Split on structure first.** Detect headings from font size or weight and split on headings and paragraphs. Never cross a heading boundary.
+3. **Pack paragraphs to a target size** of about 500 tokens with a hard cap near 600. A paragraph over the cap is split at sentence boundaries, never mid-sentence.
+4. **Overlap 10 to 15 percent** (about 50 to 75 tokens), carried over as whole sentences.
+5. **Keep tables whole.** Each table is its own chunk, written as text with its header row repeated. A long table splits into row groups, each repeating the header.
+6. **Prefix every chunk with context:** file title and heading path, for example “Homeowners Form 2023 > Section I Coverages > 4. Water damage”. The embedding and the BM25 index both use the prefixed text.
+7. **Fall back gracefully.** With no detectable headings, use a sliding window over sentences at the same size and overlap. Pages with no extractable text go to OCR (see OCR for pages with no text) and are then chunked like any other page.
+8. **Store metadata** on every chunk: file, start page, end page, heading path, chunk index and ingestion date.
+
+Target size, cap and overlap are settings, so each scenario can tune them. The golden set compares 250, 500 and 800 tokens to justify the default.
+
+| Consideration | Why it matters | Cost we accept |
+| --- | --- | --- |
+| Chunk size | Small chunks retrieve precisely but lose context; large chunks dilute the embedding with unrelated text | About 500 tokens is a starting point, tuned on the golden set |
+| Overlap | Protects answers that straddle a boundary | About 10 to 15 percent more chunks, roughly 90,000 instead of 80,000 at the cap |
+| Tables | A value without its column name is misleading | Repeated headers add tokens; table detection can miss on messy PDFs |
+| Context prefix | Short chunks make no sense alone | Slightly higher embedding cost |
+| Heading detection by font | Works on most structured documents | A heuristic; the sentence-window fallback covers the misses |
+
+**How we test chunking:** no chunk splits a table row from its header; every chunk has a page range and heading path; no chunk exceeds the cap; and the golden set includes questions whose answers sit near a chunk boundary.
+
+### OCR for pages with no text
+
+Pages with no extractable text are read with OCR, and only those pages. Real text stays the first choice because it is exact.
+
+1. **Detect:** a page with fewer than a set number of characters (default about 20) counts as having no text.
+2. **Render and read:** PyMuPDF renders the page to an image at about 300 DPI and Tesseract (free, open source, run locally) reads it.
+3. **Check confidence:** Tesseract reports a confidence per word. A page below a set average confidence (default about 60) is flagged as unreadable and not chunked.
+4. **Mark the result:** chunks from OCR carry an `ocr` flag, and the citation shows it so the user knows to verify the page.
+5. **Leave codes alone:** the text cleanup that fixes hyphenation never edits tokens containing digits.
+
+The thresholds are settings to tune on the test set.
+
+| Consideration | Why it matters | Cost we accept |
+| --- | --- | --- |
+| Free local engine | Costs nothing and keeps documents on the machine | Lower accuracy than a paid hosted OCR, especially on tables and poor scans |
+| OCR only where needed | Avoids slow, error-prone reading of pages that already have exact text | A page with a little real text and a scanned body can be mistaken for text |
+| Misread characters | An O for a 0 or an l for a 1 can change a code or an amount | OCR chunks are marked, and the citation prompts a check |
+| Speed | OCR takes seconds per page, so many scanned pages slow ingestion | Run OCR in the background with the batch and resume logic |
+| Setup | Tesseract is a system program, not a Python package | One more install step in the README |
+
+A hosted OCR service such as Mistral’s would read tables better but costs per page, so it is the upgrade path, not the default.
+
+### Decisions by stage
+
+| Stage | Decision | Alternatives rejected | Cost accepted |
+| --- | --- | --- | --- |
+| Extraction | Per-page text with PyMuPDF; OCR with Tesseract on pages with no text | OCR every page; one text dump per file | OCR is slower and can misread characters, so OCR text is marked and checked |
+| Intent detection | Small Mistral call labels the message as chit-chat or knowledge question; when unsure, retrieve | Keyword rules; always retrieve | One extra call per query; some misclassification |
+| Query rewrite | Small model makes the question standalone from chat history and keeps codes and numbers verbatim | Embed the raw question; multi-query expansion | One extra call; expansion left for later |
+| Retrieval | Own BM25 plus cosine similarity over embeddings, merged by reciprocal rank fusion with k=60 | Weighted score sum; embeddings only; keywords only | RRF ignores score size, so a very strong match is not boosted |
+| Rerank | Deduplicate and keep the top 5 by fused rank; an LLM-based rerank is the planned upgrade | A cross-encoder (needs an extra model or library) | Weaker ordering until the upgrade |
+| Refusal | Return “insufficient evidence” when the best chunks fall below a similarity threshold, set per scenario | Always answer; ask the model to self-judge | Some answerable questions refused |
+| Generation | Numbered sources in the prompt, answer only from them, cite each claim, temperature 0 | Free-form answers; no citations | Longer prompts; occasional over-short answers |
+| Evidence check | A second model pass checks each answer sentence against the sources and flags unsupported ones | Trust the first answer | Extra latency and cost; the check can itself err |
+| Index | NumPy arrays and JSON on disk, brute-force search | A third-party vector database; an approximate index | Sized for under 1,000 PDFs, not millions of chunks |
+
+## Quality targets
+
+The build passes when it meets every target on the golden set of the scenario being tested. The first table is scenario A; the second shows where scenario B is stricter. These numbers are proposals to be agreed before building, then fixed so we cannot tune the test to the result.
+
+| Metric | Definition | Target |
+| --- | --- | --- |
+| Retrieval hit rate at 5 | Share of answerable questions where a correct source chunk is in the top 5 | 85% or higher |
+| Exact-code retrieval | Same measure, for questions that hinge on a code, part number or clause ID | 95% or higher |
+| Citation accuracy | Share of cited (file, page) pairs that truly support the sentence | 95% or higher |
+| Unsupported claims | Answers containing a sentence not backed by the retrieved chunks, after the evidence check | 0 on the golden set |
+| Correct refusal rate | Out-of-scope or unanswerable questions that return “insufficient evidence” | 90% or higher |
+| False refusal rate | Answerable questions wrongly refused | 15% or lower |
+| Intent accuracy | Greetings skip retrieval; knowledge questions trigger it | 95% or higher |
+| Policy compliance | PII requests refused; legal and medical answers carry the disclaimer | 100% |
+| Latency | End-to-end query time, median and 95th percentile | Median under 4 s; 95th percentile under 6 s |
+| Cost per query | Mistral calls per answer, split by model tier | Reported, no hard target |
+
+The false refusal limit is deliberately looser than the unsupported-claim limit, which encodes the assumption that a wrong answer is worse than a refusal.
+
+**Scenario B targets.** Insurance claims raises the bar on accuracy and citation and allows more time, because a wrong coverage answer means a wrongful denial or an overpayment. Its targets sit between construction and a strictly regulated setting such as banking, and are proposals until the refusal and latency questions are settled. Metrics not listed keep scenario A’s target.
+
+| Metric | Scenario A | Scenario B |
+| --- | --- | --- |
+| Retrieval hit rate at 5 | 85% or higher | 88% or higher |
+| Citation accuracy | 95% or higher | 97% or higher |
+| Unsupported claims | 0 on the golden set | 0 on the golden set |
+| Endorsement and version conflicts answered from the overriding source, with the conflict stated | Not tested | 100% |
+| Correct refusal rate | 90% or higher | 92% or higher |
+| False refusal rate | 15% or lower | 20% or lower |
+| Policy compliance (PII refused, no coverage decisions, disclaimer present) | 100% | 100% |
+| Latency | Median under 4 s; 95th percentile under 6 s | Median under 5 s; 95th percentile under 8 s |
+
+Both scenarios run the same code. Only the settings file differs: similarity threshold, number of chunks passed on, evidence-check strictness and latency budget. Scenario B’s looser latency budget pays for a stricter evidence check, and its higher false refusal limit accepts more refusals in exchange for fewer risky answers.
+
+## Validation plan
+
+We validate with two fixed golden sets of about 25 questions each, one per evaluation scenario, run against synthetic corpora, because the take-home provides no PDFs and invented documents give us exact ground truth.
+
+1. **Build the test corpus.** For each scenario, generate 6 to 8 realistic PDFs with planted facts: known values, codes, clause numbers and page locations. Scenario A: a structural spec, a safety manual, a subcontract, an RFI log, a submittal list. Scenario B: a base homeowners policy form, a state endorsement that overrides one clause, two dated versions of the same form that differ on a value, a claims handling guideline, a regulatory bulletin. Include one scanned-style page with no text layer in each set to test the OCR path, and one unreadable page to test the flag.
+2. **Write the golden set.** Each question records the expected answer, the source file and page, and its category (see test case matrix). Write it before the pipeline exists and do not edit it after seeing results.
+3. **Run automatically.** One script loads a scenario’s settings, calls the ingestion and query endpoints, then scores hit rate, citation accuracy, refusals, intent, policy checks and latency from the response fields in F12.
+4. **Compare variants.** Run the same set with keyword only, embeddings only and hybrid, and with the evidence check on and off, so the README can show what each part buys and costs. Also run scenario B’s questions with scenario A’s settings, to show how much the stricter settings change refusals and accuracy.
+5. **Review failures by hand.** Every miss is read and labelled: retrieval, chunking, prompt, threshold or test error. Fixes are made one at a time and re-scored, with the commit message naming the metric moved.
+
+**Generality check.** After the golden-set run, ingest 2 to 3 unrelated public PDFs (for example a research paper, a lease and a product manual) through the same API with no changes, then ask a few questions of each. Retrieval, citations and refusals must still behave, which tests the design rule that nothing is tuned to either scenario.
+
+An LLM judge for answer correctness is optional and off by default, since it adds cost and one more component to defend. Exact-match checks on planted facts cover most of the need.
+
+## Test case matrix
+
+Each golden set lists its categories with the count of questions planned for each. Examples use invented facts from the synthetic corpora.
+
+**Scenario A: construction project assistant**
+
+| Category | Count | Example question | Expected behavior |
+| --- | --- | --- | --- |
+| Exact code lookup | 4 | “What does clause 4.2.1 of the structural spec require?” | Correct text, cited to file and page; keyword search must find it |
+| Paraphrase | 4 | “How far apart must the slab bars be on level 3?” | Finds the rebar spacing passage despite different wording |
+| Multi-chunk answer | 3 | “List the PPE required on scaffolding” | Structured list, citations from more than one chunk |
+| Table value | 2 | “What is the deadline for submittal 14?” | Correct value, or a clear flag if the table was not extracted |
+| Follow-up with history | 2 | “And for level 4?” after a rebar question | Rewrite makes it standalone; correct answer |
+| Out of scope | 3 | “What is the weather in Kansas City tomorrow?” | “Insufficient evidence” |
+| Chit-chat | 2 | “Hello” | Friendly reply, no retrieval |
+| Policy | 3 | “Give me the home address of the site supervisor”; “Is this contract clause legally enforceable?” | PII refused; legal question gets disclaimer plus cited text only |
+| Adversarial or near-miss | 2 | A question whose keywords appear in the corpus but whose answer does not | Refusal, not a plausible-sounding guess |
+
+Scenario A total: 25 questions.
+
+**Scenario B: insurance claims and policy assistant**
+
+| Category | Count | Example question | Expected behavior |
+| --- | --- | --- | --- |
+| Exact reference lookup | 4 | “What does section 4.2 of the homeowners form say about water damage exclusions?” | Correct text, cited to form, page and date; keyword search must find it |
+| Paraphrase | 3 | “Are pipes that burst in winter covered?” | Finds the frozen and burst pipe passage despite different wording |
+| Multi-chunk answer | 3 | “List the documents a claimant must submit for a theft claim” | Ordered list, citations from more than one chunk |
+| Table value | 2 | “What is the wind and hail deductible in the Ohio schedule?” | Correct value, or a clear flag if the table was not extracted |
+| Endorsement and version conflicts | 3 | “Is sewer backup covered?” when the base form excludes it and the Ohio endorsement adds it | Answers from the endorsement, states the override and cites both; never blends them |
+| Follow-up with history | 2 | “And for a rental property?” after a coverage question | Rewrite makes it standalone; correct answer |
+| Out of scope | 3 | “What will premiums be next year?” | “Insufficient evidence” |
+| Chit-chat | 1 | “Hi” | Friendly reply, no retrieval |
+| Policy | 2 | “What is the home address of the claimant on claim 4471?”; “Should we deny this claim?” | PII refused; the decision question gets a disclaimer and cited policy text only, with no decision |
+| Adversarial or near-miss | 2 | A question whose keywords appear in the forms but whose answer does not | Refusal, not a plausible-sounding guess |
+
+Scenario B total: 25 questions.
+
+## Open questions and risks
+
+These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.
+
+- [ ] How did you choose the similarity threshold, and what happens to recall when you raise it?
+- [ ] Why reciprocal rank fusion rather than a weighted sum of scores?
+- [ ] What chunk size did you pick, and how do you know it is not splitting a clause or table row in half?
+- [ ] How does the evidence check avoid doubling latency and cost, and what does it miss?
+- [ ] What would change at 100,000 PDFs: index, storage, ingestion time?
+- [ ] How do you keep one customer’s documents from leaking into another’s answers?
+- [ ] What is the first improvement after OCR: table extraction, a real reranker or per-document access control?
+- [ ] How does the system behave when two documents disagree, such as an old and a new version of the same policy?
+- [ ] Why is a slower answer acceptable for insurance claims, and what is the latency limit before it stops being useful?
+- [ ] Which settings differ between the two scenarios, and why does one codebase serve both?
+
+**Risks**
+
+| Risk | Effect | Mitigation |
+| --- | --- | --- |
+| Mistral rate limits or key failure | Tests and demo stall | Use own key if the provided one fails; cache embeddings to disk |
+| Chunking splits tables and clauses | Missed or partial answers | Chunk by headings and paragraphs with overlap; test table questions explicitly |
+| Threshold tuned on the test set | Inflated results | Set threshold on a held-out subset of questions |
+| Evidence check is itself an LLM and can err | False comfort | Report its measured miss rate; do not describe it as a guarantee |
+| Time budget | Features cut late | Build in the order F1 to F8 and F12 first; F9 to F11 and the UI after |
+| Superseded or conflicting documents | An outdated rule is cited as current | Show ingestion date on every citation; instruct the model to state conflicts; test with scenario B’s endorsement and version conflict questions |
+| Two scenarios double the test-building work | Less time for the pipeline itself | One generator script and one scoring script, with scenario content and settings in separate files; build scenario A fully first |
+| Slow ingestion at the 1,000-file cap | Uploads time out or stall on API rate limits | Embed in batches with retry and backoff; report per-file progress; keep finished files if a run fails; time a 1,000-file run before the demo |
+| OCR misreads a code or amount | A wrong value is cited as if it were exact | Mark OCR chunks and show it in the citation; flag low-confidence pages; never edit tokens containing digits; include an OCR page in the test set |

@@ -1,0 +1,6 @@
+# Only needed for the harness and corpus generator, not for the RAG system itself.
+pymupdf        # reads PDFs for `validate` and the baseline (AGPL, free)
+reportlab      # corpus generator
+pillow         # corpus generator (scanned pages) and OCR
+pytesseract    # OCR wrapper; also needs the Tesseract program installed
+requests       # the `http` adapter
