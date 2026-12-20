@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+MAX_QUESTION_CHARS = 2000
 
 
 class FileStatus(BaseModel):
@@ -13,6 +15,7 @@ class FileStatus(BaseModel):
     chunks: int = 0
     ocr_pages: int = 0
     unreadable_pages: list[int] = Field(default_factory=list)
+    warning: str | None = None
     error: str | None = None
 
 
@@ -29,7 +32,9 @@ class ChatTurn(BaseModel):
 
 
 class QueryRequest(BaseModel):
-    question: str = Field(min_length=1)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     history: list[ChatTurn] = Field(default_factory=list)
     retrieval_only: bool = False
 

@@ -62,6 +62,7 @@ class Document:
     title: str
     pages: list[PageInfo]
     items: list[Item]
+    repaired: bool = False  # the file was damaged and rebuilt on opening, so text may be missing
 
 
 @dataclass
@@ -475,9 +476,14 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
     except Exception as exc:
         raise ExtractionError(f"Cannot open {name} as a PDF: {exc}") from exc
     with pdf:
+        if not pdf.is_pdf:  # MuPDF also opens images and other formats, whatever the file is called
+            raise ExtractionError(f"{name} is not a PDF")
+        if pdf.needs_pass:
+            raise ExtractionError(f"{name} is password-protected: remove the password and add it again")
         tables = [find_tables(p) for p in pdf]
         raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
+        repaired = pdf.is_repaired
     drop = repeated_keys(raw, heights, settings)
     pages = [
         [l for l in lines if not (_in_margin(l, h, settings) and _key(l.text) in drop)]
@@ -503,4 +509,4 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
         chars = _page_chars(lines, boxes)
         infos.append(PageInfo(number, chars, needs_ocr=chars < settings.ocr_min_chars))
     items = merge_page_breaks(items)
-    return Document(name, document_title(items, name), infos, items)
+    return Document(name, document_title(items, name), infos, items, repaired=repaired)

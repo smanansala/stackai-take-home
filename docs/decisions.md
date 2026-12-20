@@ -270,6 +270,16 @@ Numbers are never reused or renumbered.
 
 ---
 
+### D45. Limits and clear errors for awkward input
+- **Status:** Decided (the behaviour). Proposed (the numbers).
+- **Decision:** A file that is not really a PDF is rejected, a password-protected one says so, a damaged one that could be repaired is ingested with a warning, a page is rendered for OCR at no more than `ocr_max_pixels` (40 million), and a question must be 1 to 2000 characters after trimming spaces.
+- **Why:** Found by feeding the app awkward input. An image renamed to .pdf was passed to the image library; a truncated file lost pages silently; one very large page took 44 seconds and then failed the whole file; a 100,000-character question was accepted and would have been sent to a paid model.
+- **Rejected:** Rejecting every repaired file (many working PDFs need a repair). Skipping OCR on large pages (drawings are large and worth reading).
+- **Cost:** Text on a very large page is rendered at lower resolution and may be misread. A long pasted question is refused. An earlier test that sent about 22,000 characters was changed to send just under the limit.
+- **Tested (2026-12-20):** tests in `tests/test_hardening.py`; also checked: empty, random bytes, 600 pages, a file over 50 MB.
+
+---
+
 ## Retrieval
 
 ### D16. Hybrid search: keyword plus embeddings

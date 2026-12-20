@@ -109,6 +109,7 @@ async function upload(fileList) {
       if (f.ocr_pages) line += ", " + f.ocr_pages + " scanned page(s) read with OCR";
       if (f.unreadable_pages && f.unreadable_pages.length) line += ", unreadable pages " + f.unreadable_pages.join(", ");
       status.append(el("div", bad ? "err" : "ok", line));
+      if (f.warning) status.append(el("div", "warn", f.file + ": " + f.warning));
     }
     for (const w of res.warnings || []) status.append(el("div", "warn", w));
     status.append(el("div", "", res.embedded_chunks + " of " + res.total_chunks + " passages ready for meaning-based search."));

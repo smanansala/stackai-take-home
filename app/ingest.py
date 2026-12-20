@@ -53,4 +53,5 @@ def ingest_pdf(store: Store, name: str, data: bytes, settings: Settings, reader=
     store.replace_file(name, dict(sha256=sha, pages=len(doc.pages), chunks=len(chunks), ocr_pages=ocr_pages,
                                   unreadable_pages=unreadable, ingested_at=stamp), chunks)
     return FileStatus(file=name, status="ok", pages=len(doc.pages), chunks=len(chunks), ocr_pages=ocr_pages,
-                      unreadable_pages=unreadable)
+                      unreadable_pages=unreadable,
+                      warning="the file is damaged and was repaired, so some text may be missing" if doc.repaired else None)

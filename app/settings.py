@@ -56,6 +56,7 @@ class Settings(BaseModel):
     embed_batch_size: int = Field(16, gt=0)
 
     # OCR (D10): a page below ocr_min_chars has no text layer
+    ocr_max_pixels: int = Field(40_000_000, gt=0)  # D45
     ocr_min_chars: int = Field(20, ge=0)
     ocr_min_confidence: float = Field(60, ge=0, le=100)
 
