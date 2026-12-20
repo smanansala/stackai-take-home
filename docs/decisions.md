@@ -156,6 +156,55 @@ Numbers are never reused or renumbered.
 - **History:**
   - 2026-12-19: first version of this decision. Evidence: `app/extraction.py`, `tests/test_extraction.py`.
 
+### D27. Read multi-column pages column by column
+- **Status:** Proposed
+- **Decision:** Split a text line into segments where the horizontal gap between spans is wider than a setting (`column_gap_chars` times the font size). On a page where the segments fall into two or more vertical bands separated by a gutter that no line crosses, read each band top to bottom, left to right. Lines that span the page width (titles, banners) split the page into stretches, and each stretch is read the same way.
+- **Why:** Real documents, such as a three-column rule appendix, write their text row by row, so PyMuPDF reports one "line" holding a row from every column and the chunks mix three entries (test `test_three_column_entry_is_read_down_the_column`).
+- **Rejected:** Trusting the order the PDF stores (it is row by row in exactly the files that need this). A layout model (slow, a new dependency).
+- **Cost:** A heuristic that misreads tables drawn without borders, and a page with a ragged gutter. Tables PyMuPDF finds are still read as tables.
+- **History:**
+  - 2026-12-20: proposed. Evidence: `tests/test_corpus_v2.py` (rule text, appendix A).
+
+### D28. Drop decoration lines
+- **Status:** Proposed
+- **Decision:** A line with no letters or digits (rows of asterisks, rules made of dashes or underscores) is dropped. A run of bold lines that together exceed the bold heading limit is body text, not a heading.
+- **Why:** Guide specifications frame notes with rows of asterisks; the framing became a heading and every note was filed under it (test `test_asterisk_banner_is_not_a_heading`).
+- **Cost:** A legitimate line made only of symbols (a lone "***" scene break) is lost; nothing in the target documents depends on one.
+- **History:**
+  - 2026-12-20: proposed. Evidence: `tests/test_corpus_v2.py` (guide specification).
+
+### D29. Merge very small chunks into a neighbour
+- **Status:** Proposed
+- **Decision:** A text chunk under `chunk_min_tokens` is merged into the previous chunk on the same page, or if there is none into the next chunk, and the page range widens to cover both.
+- **Why:** A one-line cover fragment such as an edition date became a chunk of its own; such chunks retrieve badly and cost an embedding call each (test `test_no_chunk_is_just_a_fragment`).
+- **Cost:** A tiny fact next to an unrelated one shares a chunk; the chunk's context prefix comes from the larger neighbour.
+- **History:**
+  - 2026-12-20: proposed.
+
+### D30. Body size is found per page
+- **Status:** Proposed
+- **Decision:** The body font size is the most common size, by characters, on each page that has at least `body_size_min_chars` of text. Shorter pages (covers, dividers) use the size for the whole file. Heading sizes and levels still come from the whole file.
+- **Why:** In a rule document whose long appendix is set in 8 pt, the 10.5 pt body text was taken as headings, and a whole page of the rule dropped out of the chunks (test `test_run_in_paragraph_label_stays_with_its_paragraph`). Forms with a page set in large type fail the same way.
+- **Cost:** A page of all headings (a long contents list in large type) reads as body.
+- **History:**
+  - 2026-12-20: proposed.
+
+### D31. A complete sentence is not a heading
+- **Status:** Proposed
+- **Decision:** A line that would be a heading by size or bold, but ends with a full stop and has at least `heading_sentence_min_words` words, is body text.
+- **Why:** Policy forms set a key sentence in large bold type in the middle of a column ("You must send us a signed proof of loss within 60 days after we ask for it."). As a heading it left the chunk text (test `test_form_proof_of_loss_sentence_is_whole_and_on_the_right_pdf_page`).
+- **Cost:** A long numbered heading that ends with a full stop is read as body.
+- **History:**
+  - 2026-12-20: proposed.
+
+### D32. Recognise footers that alternate between odd and even pages
+- **Status:** Proposed
+- **Decision:** In addition to D26's half-of-pages rule, a margin line is a header or footer when it appears on at least two pages and on nearly all pages of one parity (odd or even) among the pages that have text.
+- **Why:** A running footer that alternates by page covers half the pages, and a cover page with no text pushes it just under the half rule (test `test_footers_do_not_leak_into_chunks`).
+- **Cost:** A margin line that happens to repeat on every other page is dropped.
+- **History:**
+  - 2026-12-20: proposed.
+
 ---
 
 ## Retrieval

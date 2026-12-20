@@ -128,7 +128,7 @@ def test_a_file_that_is_not_a_pdf_raises_a_clear_error():
 
 
 def corpus_files():
-    return sorted(CORPUS.glob("*/*.pdf"))
+    return sorted(p for p in CORPUS.glob("*/*.pdf") if not p.parent.name.endswith("_v2"))
 
 
 def test_the_corpus_is_present():
