@@ -44,6 +44,7 @@ class Item:
     size: float = 0.0
     level: int = 0  # headings only: 1 is the largest
     rows: list[list[str]] = field(default_factory=list)  # tables only, first row is the header
+    name: str = ""  # tables only: added to the section path (D50)
 
     def __post_init__(self) -> None:
         if not self.page_end:
@@ -71,6 +72,7 @@ class Document:
 class TableBox:
     bbox: tuple[float, float, float, float]
     rows: list[list[str]]
+    name: str = ""
 
 
 # ---------------------------------------------------------------- reading a page
@@ -101,6 +103,67 @@ def find_tables(page: pymupdf.Page) -> list[TableBox]:
         if len(rows) >= 2 and len(rows[0]) >= 2:
             boxes.append(TableBox(tuple(table.bbox), rows))
     return boxes
+
+
+def _cells(words: list[tuple], settings: Settings) -> list[str]:
+    """Split the words of one row into cells: a wide horizontal gap starts a new cell, and words above one another
+    (a wrapped cell) stay together."""
+    groups: list[list[tuple]] = []
+    right = 0.0
+    for word in sorted(words, key=lambda w: w[0]):
+        if groups and word[0] - right <= settings.column_gap_ems * (word[3] - word[1]):
+            groups[-1].append(word)
+            right = max(right, word[2])
+        else:
+            groups.append([word])
+            right = word[2]
+    return [" ".join(w[4] for w in sorted(g, key=lambda w: (round(w[3]), w[0]))) for g in groups]
+
+
+def find_ruled_tables(page: pymupdf.Page, taken: list[TableBox], settings: Settings) -> list[TableBox]:
+    """Tables drawn with horizontal lines only, which the table finder does not see (D50)."""
+    if not settings.ruled_table_max_words:
+        return []
+    wide = settings.ruled_table_min_width * page.rect.width
+    drawn = sorted(
+        (d["rect"] for d in page.get_drawings() if d["rect"].height < 2 and d["rect"].width >= wide), key=lambda r: r.y0
+    )
+    rules = [r for i, r in enumerate(drawn) if i == 0 or r.y0 - drawn[i - 1].y0 >= 2]  # one line is often drawn twice
+    if len(rules) < 3:  # top, under the header, under one row
+        return []
+    words = page.get_text("words")
+    found: list[TableBox] = []
+    rows: list[list[str]] = []
+    top = bottom = 0.0
+    x0 = x1 = 0.0
+
+    def close() -> None:
+        cells = [c for r in rows for c in r]
+        if (
+            len(rows) >= 2
+            and len(rows[0]) >= 2
+            and all(len(r) <= len(rows[0]) for r in rows)
+            and sum(len(c.split()) for c in cells) / len(cells) <= settings.ruled_table_max_words
+            and not _inside(taken, (x0 + x1) / 2, (top + bottom) / 2)
+        ):
+            found.append(TableBox((x0, top, x1, bottom), list(rows), name="" if rows[0][0].endswith(":") else rows[0][0]))  # "Insurer:" is a label
+        rows.clear()
+
+    for above, below in zip(rules, rules[1:]):
+        inside = [
+            w for w in words
+            if above.y0 <= (w[1] + w[3]) / 2 < below.y0 and w[0] >= above.x0 - 2 and w[2] <= above.x1 + 2
+        ]
+        same_width = abs(above.x0 - below.x0) < 3 and abs(above.x1 - below.x1) < 3
+        if not inside or not same_width:
+            close()
+            continue
+        if not rows:
+            top, x0, x1 = above.y0, above.x0, above.x1
+        rows.append(_cells(inside, settings))
+        bottom = below.y0
+    close()
+    return found
 
 
 def _split_spans(spans: list[dict], settings: Settings) -> list[list[dict]]:
@@ -434,7 +497,7 @@ class _PageBuilder:
             table = self.pending.pop(0)
             self._close()
             text = "\n".join(" | ".join(r) for r in table.rows)
-            self.items.append(Item("table", self.page, text=text, rows=table.rows))
+            self.items.append(Item("table", self.page, text=text, rows=table.rows, name=table.name))
             self.prev = None
 
     def _add_heading(self, line: Line, level: int) -> None:
@@ -561,7 +624,10 @@ def extract_pdf(source: bytes | str | Path, name: str, settings: Settings) -> Do
             raise ExtractionError(f"{name} is not a PDF")
         if pdf.needs_pass:
             raise ExtractionError(f"{name} is password-protected: remove the password and add it again")
-        tables = [find_tables(p) for p in pdf]
+        tables = []
+        for p in pdf:
+            boxed = find_tables(p)
+            tables.append(boxed + find_ruled_tables(p, boxed, settings))
         raw = [read_lines(p, t, settings) for p, t in zip(pdf, tables)]
         heights = [p.rect.height for p in pdf]
         try:

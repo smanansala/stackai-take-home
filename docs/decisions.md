@@ -233,6 +233,7 @@ Numbers are never reused or renumbered.
 - **Rejected:** Splitting on every punctuation mark (loses exact codes and makes `2,500` match `2` and `500`). Stemming from the start (adds a rule that needs evidence).
 - **Cost:** Some noise from extra part terms. Plurals do not match singulars until stemming is tried.
 - **Tested:** 2026-12-20. Unit tests for codes, amounts, dates, list commas and soft hyphens. Keyword-only retrieval with it finds the gold page in the top 8 for 91 to 100 percent of answerable questions on the four sets. Paraphrase questions rank lower (stemming and embeddings are the open levers).
+- **Tested (2026-12-20, real document):** the lack of stemming costs answers. For "What is my deductible?" the table headed "Deductibles" ranks 47th by keywords and 2nd by embeddings, so the combined rank is 11th, outside the top 8, and the question is refused. Asked with "deductibles" it ranks 2nd combined and is answered. Stemming is not built yet.
 - **History:**
   - 2026-12-20: proposed.
   - 2026-12-20: built and accepted (phase 3).
@@ -474,6 +475,18 @@ Numbers are never reused or renumbered.
 - **Rejected:** Refusing headings that are mostly digits (the planned fix): the label would have moved to the line above. Applying the rule to bold body-size titles too: on the same document it removed two real clause titles.
 - **Cost:** A real stack of three large headings with no text between them (book, part, chapter) loses its levels, though the words stay searchable. A list of fewer than three lines is not caught.
 - **Tested (2026-12-20):** unit tests. On the real document no chunk sits under the registration number, and all 54 numbered headings remain.
+- **History:**
+  - 2026-12-20: first version.
+
+---
+
+### D50. Read tables ruled only with horizontal lines
+- **Status:** Decided (the behaviour). Proposed (the numbers).
+- **Decision:** Where horizontal lines at least half the page wide enclose rows of text, read them as a table: one row per band, cells split at wide gaps. Each table is its own chunk with its first header cell in the section path. Prose between divider lines is not a table.
+- **Why:** On a real home insurance policy (read locally, not added to the repo), the declarations pages state the limits, premiums and deductibles in tables with no column borders. The table finder saw none, and they became one block with one value per line.
+- **Rejected:** PyMuPDF's text-position setting for columns (split words apart on the same pages).
+- **Cost:** A list separated by rules, with short entries in two columns, will be read as a table. Cell positions are lost when a row has fewer cells than the header. Files already indexed must be removed from the index and ingested again.
+- **Tested (2026-12-20):** unit tests; keyword scores on the six sets unchanged; six other real documents chunk exactly as before. On the policy, eight tables are now read by rows. With real models "What are my deductibles?" ranks the deductible table second and is answered correctly with its page. "What is my deductible?" is still refused: see D33.
 - **History:**
   - 2026-12-20: first version.
 

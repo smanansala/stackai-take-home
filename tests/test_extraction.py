@@ -409,3 +409,40 @@ def test_several_bold_body_size_titles_in_a_row_stay_headings():
     doc = extract_pdf(make_pdf([page + body(["An owner pays the fee on the first day of each month."] * 4, y0=210)]),
                       "t.pdf", SETTINGS)
     assert [i.text for i in doc.items if i.kind == "heading"] == ["Part One", "Duties of owners", "Payment of fees"]
+
+
+# ------------------------------------------------------- tables ruled only with horizontal lines (D50)
+
+
+def ruled_pdf(blocks):
+    """blocks: lists of rows; each row is a list of (x, text). Every row has a line above and below it."""
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    y = 100
+    for rows in blocks:
+        page.draw_line((60, y), (540, y))
+        for row in rows:
+            for x, text in row:
+                page.insert_text((x, y + 20), text, fontsize=10)
+            y += 32
+            page.draw_line((60, y), (540, y))
+            page.draw_line((60, y), (540, y))  # LaTeX and others draw each rule twice
+        y += 40
+    return pdf.tobytes()
+
+
+def test_a_table_with_horizontal_lines_only_is_read_by_rows():
+    cover = [[(70, "Coverages"), (380, "Limit"), (470, "Premium")], [(70, "Contents cover"), (380, "$75,000"), (470, "$38.14")]]
+    excess = [[(70, "Deductibles"), (380, "Amount")], [(70, "Standard"), (380, "$2,500")], [(70, "Earthquake"), (380, "$5,000")]]
+    doc = extract_pdf(ruled_pdf([cover, excess]), "d.pdf", SETTINGS)
+    chunks = chunk_document(doc, SETTINGS)
+    assert [c.kind for c in chunks] == ["table", "table"]
+    assert chunks[0].text == "Coverages | Limit | Premium\nContents cover | $75,000 | $38.14"
+    assert chunks[1].text == "Deductibles | Amount\nStandard | $2,500\nEarthquake | $5,000"
+    assert chunks[1].heading_path[-1] == "Deductibles"
+
+
+def test_lines_used_to_divide_sections_of_prose_do_not_make_a_table():
+    prose = [[(70, "The owner must keep the unit in good repair at all times and report damage.")]] * 3
+    doc = extract_pdf(ruled_pdf([prose]), "p.pdf", SETTINGS)
+    assert all(i.kind != "table" for i in doc.items)

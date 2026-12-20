@@ -292,6 +292,9 @@ Some PDFs (Word exports among them) draw list or clause numbers as tiny images, 
 ### Cover lists set in large type (planned 2026-12-20)
 A cover or contents page can list items (amendments, registration numbers) in heading type. Each looks like a heading, and the last one stays the parent of every later section. A run of `heading_list_min` (3) or more large-type headings of one level with nothing between them is a list: they become body text. Bold body-size titles are not touched. See D49.
 
+### Tables ruled only with horizontal lines (planned 2026-12-20)
+The table finder needs column borders, so a table drawn with horizontal lines only is read as loose values. A second pass takes horizontal rules at least `ruled_table_min_width` (half) of the page wide. The text between two neighbouring rules is one row, words separated by a wide gap are separate cells, and a stretch with no text ends the table. It is kept as a table only if the first row has two or more cells, there is at least one more row, no row has more cells than the first, and cells average at most `ruled_table_max_words` (8) words. Each such table is its own chunk, with the first header cell added to its section path unless it ends in a colon (a label, not a title). See D50.
+
 ## Open questions and risks
 
 These are the questions a reviewer is likely to ask. Each needs an answer from you before we design, and the answer goes into the README.
